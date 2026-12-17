@@ -3,6 +3,19 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.24 — 17/12/2026
+
+- **Android**: APK firmado `Globex.MailC_android.apk` (arm64 y x86_64) en cada versión de GitHub.
+  - El arranque pasa a `src-tauri/src/lib.rs` (`run()`, `mobile_entry_point`); `main.rs` solo lo llama. `[lib] globex_mailc_lib` (cdylib + rlib).
+  - Solo en el ordenador: instancia única, posición de ventanas, actualizador de Tauri, ventanas nuevas (`new_window`), WhatsApp/Teams incrustados, elegir carpeta. En Android la clave de cifrado va al archivo de la carpeta privada de la app (sin `keyring`) y reqwest usa los certificados raíz incluidos (`rustls-tls-webpki-roots`).
+  - Actualización en Android: `gh_check_update` lee `latest.json` y `gh_apply_update` abre la descarga del APK (nombre fijo, `releases/latest/download/Globex.MailC_android.apk`).
+  - Interfaz: `ui/mobile.js` y la sección Android de `styles.css`. Por debajo de 700 px de ancho, una columna (panel de carpetas deslizante, correo a pantalla completa, módulos abajo); por encima (plegable abierto), lista y correo lado a lado. Se recalcula al plegar o desplegar. «Atrás» de Android con `pushState`/`popstate`. Redactar y ver mensaje se abren en la misma ventana (`invoke` en `common.js`, `closeWindow()`).
+  - CI: trabajo `android` (`cargo tauri android init/build`, `zipalign` + `apksigner` con la clave de `%USERPROFILE%\.tauri\globex-mailc-android.jks`, secretos `ANDROID_KEYSTORE_B64` y `ANDROID_KEYSTORE_PASSWORD`) y `android-test` (emulador con perfil de móvil y de plegable, capturas como artefactos).
+- **Menciones** (`ui/mention.js`): @ y el nombre en el texto; la mención se resalta y se añade a «Para».
+- **Crear cita / tarea desde un correo** (`ui/agenda.js`): botón en Inicio y en el menú contextual; `editEvent` acepta asunto, texto y cuenta por defecto.
+- `build-windows.ps1`: las pruebas se compilan en release (`cargo test --release`), para no llenar el disco con `target\debug`.
+- Deseos de los usuarios atendidos: GitHub #1 (menciones) y #2 (cita o tarea desde un correo).
+
 ## 2.0.23 — 17/12/2026
 
 - **GitHub**: el proyecto está en https://github.com/globexticservices/globex-mailc (público).

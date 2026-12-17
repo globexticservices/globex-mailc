@@ -276,6 +276,7 @@ pub fn unread_from_title(title: &str) -> u32 {
 /// Muestra la aplicación en el rectángulo indicado (coordenadas lógicas de la ventana principal).
 /// La primera vez crea la vista. Con `visible` = false solo la crea (oculta) para recibir avisos.
 /// Debe ser async: en Windows, crear una vista desde un comando síncrono (hilo principal) se bloquea.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Res<()> {
     let def = app_def(&id)?;
@@ -291,14 +292,8 @@ pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64,
         }
         return Ok(());
     }
-    // En el móvil no hay vistas dentro de la ventana: WhatsApp y Teams tienen sus propias aplicaciones
-    #[cfg(mobile)]
     {
-        let _ = (visible, pos, size);
-        return Err("WhatsApp y Teams no están disponibles en el móvil: use sus aplicaciones.".into());
-    }
-    #[cfg(desktop)]
-    {
+
         let window = app.get_window("main").ok_or("No se encuentra la ventana principal")?;
         let (nav, newwin, title) = (app.clone(), app.clone(), app.clone());
         let inside = def.inside;
@@ -352,6 +347,7 @@ pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64,
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn webapp_hide(app: AppHandle, id: String) -> Res<()> {
     if let Some(w) = app.get_webview(app_def(&id)?.id) {
@@ -360,6 +356,7 @@ pub async fn webapp_hide(app: AppHandle, id: String) -> Res<()> {
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn webapp_reload(app: AppHandle, id: String) -> Res<()> {
     let def = app_def(&id)?;
@@ -371,6 +368,7 @@ pub async fn webapp_reload(app: AppHandle, id: String) -> Res<()> {
 }
 
 /// Cierra la vista (libera memoria; la sesión se conserva).
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn webapp_close(app: AppHandle, id: String) -> Res<()> {
     let def = app_def(&id)?;
@@ -378,6 +376,34 @@ pub async fn webapp_close(app: AppHandle, id: String) -> Res<()> {
         w.close().map_err(e)?;
     }
     let _ = app.emit(&format!("{}-unread", def.id), 0u32);
+    Ok(())
+}
+
+// En el móvil no hay vistas dentro de la ventana: WhatsApp y Teams tienen sus propias aplicaciones
+#[cfg(mobile)]
+const NO_MOBILE: &str = "WhatsApp y Teams no están disponibles en el móvil: use sus aplicaciones.";
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn webapp_show(id: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Res<()> {
+    let _ = (id, x, y, width, height, visible);
+    Err(NO_MOBILE.into())
+}
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn webapp_hide(id: String) -> Res<()> {
+    let _ = id;
+    Ok(())
+}
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn webapp_reload(id: String) -> Res<()> {
+    let _ = id;
+    Err(NO_MOBILE.into())
+}
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn webapp_close(id: String) -> Res<()> {
+    let _ = id;
     Ok(())
 }
 

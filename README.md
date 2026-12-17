@@ -1,7 +1,7 @@
 # Globex MailC
 
 Cliente de correo de escritorio con aspecto de Outlook para **Microsoft Exchange Server (on-premise, EWS)**
-y **Exchange Online / Microsoft 365 (Microsoft Graph)**, para Windows, macOS y Linux.
+y **Exchange Online / Microsoft 365 (Microsoft Graph)**, para Windows, macOS, Linux y Android.
 
 Tecnología: **Rust + Tauri 2 + SQLite + Tantivy**.
 
@@ -14,13 +14,14 @@ En **[Releases](https://github.com/globexticservices/globex-mailc/releases/lates
 | Windows 10/11 | `Globex.MailC_<versión>_x64-setup.exe` |
 | macOS (Apple Silicon e Intel) | `Globex.MailC_<versión>_universal.dmg` |
 | Linux | `.AppImage` (se actualiza sola), `.deb` (Debian/Ubuntu) o `.rpm` (Fedora) |
+| Android (móviles y plegables) | `Globex.MailC_android.apk` |
 
 La aplicación se actualiza sola al abrirse: busca la última versión en GitHub (firmada por el proyecto; no se instala nada sin esa firma) y, si no hay Internet, en la carpeta de red configurada (Windows).
 
 **macOS**: la aplicación no está firmada por Apple. Si al abrirla dice que está dañada o que no se puede abrir, en Terminal:
 `xattr -cr "/Applications/Globex MailC.app"`
 
-**Publicar una versión**: `.\build-windows.ps1 -Publicar` (compila, publica en la carpeta de red y sube a GitHub con la etiqueta `v<versión>`; GitHub compila Windows, macOS y Linux y publica la versión).
+**Publicar una versión**: `.\build-windows.ps1 -Publicar` (compila, publica en la carpeta de red y sube a GitHub con la etiqueta `v<versión>`; GitHub compila Windows, macOS, Linux y Android y publica la versión).
 
 ## Características
 

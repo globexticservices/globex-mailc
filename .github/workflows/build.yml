@@ -100,6 +100,7 @@ jobs:
             - **Windows**: `Globex.MailC_…_x64-setup.exe`
             - **macOS** (Apple Silicon e Intel): `Globex.MailC_…_universal.dmg`. Si macOS dice que está dañada o que no se puede abrir, en Terminal: `xattr -cr "/Applications/Globex MailC.app"`
             - **Linux**: `.AppImage` (se actualiza sola), `.deb` (Debian/Ubuntu) o `.rpm` (Fedora)
+            - **Android** (móviles y plegables): `Globex.MailC_android.apk`
 
             Novedades: ver CHANGELOG.md.
           releaseDraft: false

@@ -28,6 +28,7 @@ const HELP = [
       <li><b>Formato:</b> fuente, tamaño, negrita, color, listas, alineación… en la cinta. Ctrl+Mayús+V pega solo el texto.</li>
       <li><b>Adjuntos e importancia alta:</b> botones de la cinta. Las imágenes pegadas en el texto se envían incrustadas.</li>
       <li><b>Tamaño de las imágenes:</b> pulse una imagen del texto y arrastre una de sus esquinas (se mantiene la proporción; abajo se ve el tamaño en píxeles). Con el botón derecho sobre la imagen: 25 %, 50 %, 75 %, tamaño original, ajustar al ancho o quitarla. Las imágenes pegadas muy grandes se ajustan solas al ancho del mensaje.</li>
+      <li><b>Menciones</b>: escriba @ y unas letras del nombre en el texto y elija a la persona de la lista. Queda resaltada en el mensaje y, si no estaba, se añade a «Para».</li>
       <li><b>Proponer fechas</b> (cinta): inserta en el texto fechas libres de su calendario, dentro del horario de Autoagendar, para que el destinatario elija.</li>
       <li><b>Firma:</b> una por cuenta, en Configuración → Cuentas y buzones.</li>
       <li><b>Botón derecho en el texto:</b> sugerencias de ortografía, insertar GIF, cortar, copiar, pegar, pegar solo el texto, y activar o desactivar el corrector y los emoticonos. Ctrl + botón derecho abre el menú de Windows.</li>
@@ -113,12 +114,21 @@ const HELP = [
       <li><b>Contactos</b> (Ctrl+3): lista con búsqueda, ficha, alta, edición y eliminación. Alimentan el autocompletado de direcciones.</li>
       <li><b>Tareas</b> (Ctrl+4): listas, alta rápida, completar con un clic, importancia, vencimiento y notas.</li>
       <li><b>Hoy</b> (Ctrl+5): el correo de hoy, la agenda del día y las tareas de hoy y vencidas, todo en una vista.</li>
+      <li><b>Crear cita / tarea</b> (Inicio, o botón derecho sobre un correo): convierte el correo en una cita del calendario, el día y a la hora que elija, o en una tarea con fecha de vencimiento. El asunto, el remitente y el texto del correo ya van puestos.</li>
       <li>Todo se guarda en el equipo y se puede consultar sin conexión.</li>
     </ul>` },
   { id: 'webapps', icon: 'whatsapp', title: 'WhatsApp y Teams', html: `
     <ul>
       <li>Botones de la barra de la izquierda: abren WhatsApp Web y Teams dentro de la aplicación, con su propio inicio de sesión.</li>
       <li>Avisos de mensajes nuevos, que se activan o desactivan en Configuración → WhatsApp / Teams.</li>
+    </ul>` },
+  { id: 'android', icon: 'mail', title: 'Globex MailC en Android', html: `
+    <ul>
+      <li><b>Instalar:</b> en el móvil, abra la página de versiones de GitHub (Configuración → Acerca de) y descargue <b>Globex.MailC_android.apk</b>. Al abrirlo, Android pide permitir instalar aplicaciones del navegador la primera vez.</li>
+      <li><b>Móvil normal y pantalla exterior de un plegable:</b> una columna. ☰ arriba a la izquierda abre las carpetas; al tocar un correo se abre a pantalla completa y «atrás» vuelve a la lista. Hoy, Correo, Calendario, Contactos y Tareas, en la barra de abajo.</li>
+      <li><b>Plegable abierto:</b> la lista y el correo, lado a lado. Al plegar o desplegar, todo se recoloca sin perder lo que esté haciendo.</li>
+      <li><b>Actualizaciones:</b> al abrirse, avisa si hay versión nueva; «Descargar» baja el APK y Android pregunta si se instala (se conservan cuentas y correo).</li>
+      <li>En el móvil no están WhatsApp ni Teams dentro de la aplicación (use sus apps), ni la lista de deseos, que escribe en la carpeta de red de la oficina. Los avisos de correo nuevo llegan mientras la aplicación está abierta o en segundo plano reciente.</li>
     </ul>` },
   { id: 'settings', icon: 'settings', title: 'Configuración y actualizaciones', html: `
     <ul>

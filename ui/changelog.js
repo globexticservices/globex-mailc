@@ -3,6 +3,14 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.24', date: '17/12/2026',
+    items: [
+      ['Globex MailC para Android', 'Ya hay versión para móviles Android, que se descarga de la página de versiones de GitHub (Globex.MailC_android.apk). En un móvil normal y en la pantalla exterior de un plegable se ve en una columna: carpetas en un panel lateral, la lista de correos y el correo a pantalla completa con «atrás». En la pantalla interior de un plegable abierto, la lista y el correo van lado a lado. Al plegar o desplegar se recoloca sin perder lo que esté haciendo. Avisa cuando hay versión nueva.'],
+      ['Menciones con @', 'Al escribir un correo, ponga @ y unas letras del nombre: aparece una lista de contactos. El elegido queda resaltado en el texto y, si no estaba, se añade a «Para».'],
+      ['Crear cita o tarea desde un correo', 'Botón «Crear cita / tarea» en Inicio (y con el botón derecho sobre el correo): crea una cita en el calendario el día y a la hora que elija, o una tarea con fecha de vencimiento, con el asunto, el remitente y el texto del correo ya puestos.'],
+    ],
+  },
+  {
     version: '2.0.23', date: '17/12/2026',
     items: [
       ['Actualizaciones desde GitHub', 'Globex MailC se publica ahora también en GitHub, y al abrirse busca allí si hay una versión nueva. Cada versión va firmada por el proyecto y solo se instala si la firma es correcta. Sin Internet, se sigue actualizando desde la carpeta de red.'],
