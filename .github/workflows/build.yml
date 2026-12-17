@@ -198,6 +198,32 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Guion de la prueba
+        run: |
+          cat > prueba.sh <<'EOF'
+          set -x
+          P="$1"
+          adb install -r Globex.MailC_android.apk
+          adb shell pm grant es.globex.mailc android.permission.POST_NOTIFICATIONS || true
+          adb shell monkey -p es.globex.mailc -c android.intent.category.LAUNCHER 1
+          sleep 25
+          shot() {
+            ids=$(adb shell dumpsys SurfaceFlinger --display-id | grep -oE '^Display [0-9]+' | awk '{print $2}' | tr -d '\r')
+            n=0
+            for id in $ids; do n=$((n+1)); adb exec-out screencap -p -d "$id" > "$P-$1-pantalla$n.png" || true; done
+            adb shell wm size || true
+          }
+          shot 1-inicio
+          adb emu fold || true
+          sleep 10
+          shot 2-plegado
+          adb emu unfold || true
+          sleep 10
+          shot 3-desplegado
+          adb logcat -d > logcat.txt || true
+          echo "pid: $(adb shell pidof es.globex.mailc || true)"
+          grep -iE "FATAL|panicked" logcat.txt | tail -n 40 || true
+          EOF
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -205,24 +231,7 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
-          script: |
-            adb install -r Globex.MailC_android.apk
-            adb shell pm grant es.globex.mailc android.permission.POST_NOTIFICATIONS || true
-            adb shell monkey -p es.globex.mailc -c android.intent.category.LAUNCHER 1
-            sleep 25
-            ids=$(adb shell dumpsys SurfaceFlinger --display-id | grep -oE '^Display [0-9]+' | awk '{print $2}' | tr -d '\r'); echo "pantallas: $ids"
-            shot() { n=0; for id in $ids; do n=$((n+1)); adb exec-out screencap -p -d "$id" > "${{ matrix.profile }}-$1-pantalla$n.png" 2>/dev/null || true; done; adb shell wm size; }
-            shot 1-inicio
-            adb emu fold || true
-            sleep 10
-            shot 2-plegado
-            adb emu unfold || true
-            sleep 10
-            shot 3-desplegado
-            adb logcat -d > logcat.txt || true
-            pidof_out=$(adb shell pidof es.globex.mailc || true); echo "pid: $pidof_out"
-            grep -iE "FATAL|panicked|globex" logcat.txt | tail -n 60 || true
-      - uses: actions/upload-artifact@v4
+          script: bash prueba.sh ${{ matrix.profile }}      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: capturas-${{ matrix.profile }}
