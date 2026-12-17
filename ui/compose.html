@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Mensaje nuevo - Globex MailC</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="ribbon" id="ribbon">
+    <div class="tabs">
+      <button class="tab active" data-tab="msg">Mensaje</button>
+      <button class="tab" data-tab="fmt">Formato de texto</button>
+    </div>
+    <div class="row active" data-row="msg">
+      <button class="rbtn primary" data-c="send" title="Enviar (Ctrl+Intro)"></button>
+      <button class="rbtn" data-c="eugenviar" title="Eugenviar: añade al final del mensaje un chiste de Eugenio al azar y lo envía (se oculta en Configuración → Escritura)"></button>
+      <button class="rbtn" data-c="attach" title="Adjuntar archivo"></button>
+      <div class="sep"></div>
+      <button class="rbtn icon" data-f="bold" title="Negrita (Ctrl+B)"><b>N</b></button>
+      <button class="rbtn icon" data-f="italic" title="Cursiva (Ctrl+I)"><i>K</i></button>
+      <button class="rbtn icon" data-f="underline" title="Subrayado (Ctrl+S)"><u>S</u></button>
+      <button class="rbtn icon" data-c="color" title="Color de fuente"></button>
+      <button class="rbtn icon" data-c="highlight" title="Resaltado"></button>
+      <div class="sep"></div>
+      <button class="rbtn icon" data-f="insertUnorderedList" title="Viñetas"></button>
+      <button class="rbtn icon" data-f="insertOrderedList" title="Numeración"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-c="gif" title="Insertar GIF animado (también con el botón derecho en el texto)"></button>
+      <button class="rbtn" data-c="slots" title="Autoagendar: insertar fechas libres de su calendario, dentro del horario configurado"></button>
+      <button class="rbtn" data-c="important" title="Importancia alta"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-c="discard" title="Descartar"></button>
+    </div>
+    <div class="row" data-row="fmt">
+      <select class="c-select" id="fontName" title="Fuente">
+        <option>Calibri</option><option>Aptos</option><option>Arial</option><option>Segoe UI</option><option>Verdana</option>
+        <option>Tahoma</option><option>Times New Roman</option><option>Georgia</option><option>Courier New</option>
+      </select>
+      <select class="c-select" id="fontSize" title="Tamaño">
+        <option value="1">8</option><option value="2">10</option><option value="3" selected>11-12</option><option value="4">14</option>
+        <option value="5">18</option><option value="6">24</option><option value="7">36</option>
+      </select>
+      <div class="sep"></div>
+      <button class="rbtn icon" data-f="bold" title="Negrita"><b>N</b></button>
+      <button class="rbtn icon" data-f="italic" title="Cursiva"><i>K</i></button>
+      <button class="rbtn icon" data-f="underline" title="Subrayado"><u>S</u></button>
+      <button class="rbtn icon" data-f="strikeThrough" title="Tachado"><s>abc</s></button>
+      <div class="sep"></div>
+      <button class="rbtn icon" data-f="justifyLeft" title="Alinear a la izquierda"></button>
+      <button class="rbtn icon" data-f="justifyCenter" title="Centrar"></button>
+      <button class="rbtn icon" data-f="justifyRight" title="Alinear a la derecha"></button>
+      <div class="sep"></div>
+      <button class="rbtn icon" data-f="removeFormat" title="Borrar formato">A✕</button>
+    </div>
+    <input type="color" id="colorPick" class="hidden" value="#C50F1F">
+    <input type="color" id="hiPick" class="hidden" value="#FFF100">
+  </nav>
+
+  <div class="c-fields">
+    <div class="c-row"><span class="lbl">De</span><select id="from"></select></div>
+    <div class="c-row"><button class="lbl" data-focus="to">Para</button><input id="to" autocomplete="off" spellcheck="false">
+      <button class="link" id="showBcc">CCO</button></div>
+    <div class="c-row"><button class="lbl" data-focus="cc">CC</button><input id="cc" autocomplete="off" spellcheck="false"></div>
+    <div class="c-row hidden" id="bccRow"><button class="lbl" data-focus="bcc">CCO</button><input id="bcc" autocomplete="off" spellcheck="false"></div>
+    <div class="c-row"><span class="lbl">Asunto</span><input id="subject" placeholder="Agregar un asunto"></div>
+    <div class="c-atts hidden" id="atts"></div>
+  </div>
+  <div class="c-main">
+    <div id="editor" contenteditable="true" data-placeholder="Escriba aquí su mensaje…"></div>
+    <div class="c-orig hidden" id="orig"><div class="cap" id="origCap"></div><iframe id="origFrame"></iframe></div>
+  </div>
+  <footer id="status"><div id="statusLeft"></div><div class="right" id="statusRight"></div></footer>
+
+  <script src="common.js"></script>
+  <script src="gifs.js"></script>
+  <script src="writing.js"></script>
+  <script src="imgresize.js"></script>
+  <script src="schedule.js"></script>
+  <script src="eugenio.js"></script>
+  <script src="compose.js"></script>
+</body>
+</html>

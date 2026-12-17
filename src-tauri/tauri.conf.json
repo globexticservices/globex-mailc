@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Globex MailC",
+  "version": "2.0.23",
+  "identifier": "es.globex.mailc",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Globex MailC",
+        "url": "index.html",
+        "width": 1400,
+        "height": 880,
+        "minWidth": 900,
+        "minHeight": 560,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https: http:; img-src * data: blob:; font-src * data:; media-src * data:; frame-src 'self' about: blob: data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "Cliente de correo para Exchange",
+    "longDescription": "Cliente de correo de escritorio para Microsoft Exchange Server (EWS) y Exchange Online (Microsoft Graph) con caché local SQLite y búsqueda Tantivy.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEREMkIzNTdDNzM2Q0M0MkQKUldRdHhHeHpmRFVyM1J0Q3RRaHpjR2I2dkJDc3NWdWtwSHN3TlErQzAvZ242bzJ3WHVGQ1pjZksK",
+      "endpoints": ["https://github.com/globexticservices/globex-mailc/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

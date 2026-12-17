@@ -1,0 +1,19 @@
+# Compilación
+/src-tauri/target/
+/src-tauri/gen/schemas/
+# Copias de seguridad del proyecto (muy grandes)
+*.zip
+*.z01
+*.z0[0-9]
+*.7z
+# Claves y secretos: nunca al repositorio
+*.key
+*.pem
+*.pfx
+.env
+# Archivo vacío suelto en la raíz (el programa está en src-tauri/src/main.rs)
+/main.rs
+# Varios
+.DS_Store
+Thumbs.db
+*.log

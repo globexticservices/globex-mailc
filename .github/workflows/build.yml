@@ -1,0 +1,84 @@
+# Compila Globex MailC en los servidores de GitHub para Windows, macOS (universal: Apple Silicon e
+# Intel) y Linux, y publica una versión (Release) con los instaladores y el latest.json del que se
+# actualizan solos los clientes.
+#
+# Se lanza al subir una etiqueta v* (build-windows.ps1 -Publicar lo hace) o a mano desde «Actions».
+# Secretos necesarios (Settings → Secrets and variables → Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           clave privada de firma de las actualizaciones
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  su contraseña (vacía)
+name: Publicar versión
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+            name: Windows
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+            name: macOS
+          - platform: ubuntu-22.04
+            args: ""
+            name: Linux
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias de Linux
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Pruebas
+        working-directory: src-tauri
+        run: cargo test --release
+
+      - name: Compilar y publicar
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Opcional: firma y notarización de Apple (evita el aviso de Gatekeeper)
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: src-tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: "Globex MailC ${{ github.ref_name }}"
+          releaseBody: |
+            Descargas:
+            - **Windows**: `Globex.MailC_…_x64-setup.exe`
+            - **macOS** (Apple Silicon e Intel): `Globex.MailC_…_universal.dmg`. Si macOS dice que está dañada o que no se puede abrir, en Terminal: `xattr -cr "/Applications/Globex MailC.app"`
+            - **Linux**: `.AppImage` (se actualiza sola), `.deb` (Debian/Ubuntu) o `.rpm` (Fedora)
+
+            Novedades: ver CHANGELOG.md.
+          releaseDraft: false
+          prerelease: false
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }}

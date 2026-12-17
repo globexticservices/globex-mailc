@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Globex MailC</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="header">
+    <div class="brand"><img src="app-icon.png" alt=""><span>Globex MailC</span></div>
+    <div class="search-wrap">
+      <div class="search" id="searchBox">
+        <span id="searchIcon"></span>
+        <input id="search" type="text" placeholder="Buscar correo (de:, para:, asunto:, desde:, tiene:adjunto…)" autocomplete="off" spellcheck="false">
+        <button class="clear" id="searchClear" title="Cerrar la búsqueda (Esc)"></button>
+        <button class="filters" id="searchFilters" title="Filtros de búsqueda: remitente, destinatario, fechas…"></button>
+      </div>
+      <select id="scope" title="Ámbito de la búsqueda">
+        <option value="folder">Carpeta actual</option>
+        <option value="all">Todo el buzón</option>
+      </select>
+    </div>
+    <button class="hbtn" id="hdrSync" title="Enviar y recibir todas las carpetas (F9)"></button>
+    <button class="hbtn" id="hdrSettings" title="Configuración"></button>
+  </header>
+
+  <nav class="ribbon" id="ribbon">
+    <div class="tabs">
+      <button class="tab active" data-tab="home" data-mod="mail">Inicio</button>
+      <button class="tab" data-tab="view" data-mod="mail">Vista</button>
+      <button class="tab" data-tab="sendrecv" data-mod="mail">Enviar y recibir</button>
+      <button class="tab hidden" data-tab="todayhome" data-mod="today">Inicio</button>
+      <button class="tab hidden" data-tab="habithome" data-mod="habit">Inicio</button>
+      <button class="tab hidden" data-tab="calhome" data-mod="calendar">Inicio</button>
+      <button class="tab hidden" data-tab="conhome" data-mod="contacts">Inicio</button>
+      <button class="tab hidden" data-tab="taskhome" data-mod="tasks">Inicio</button>
+      <button class="tab hidden" data-tab="wahome" data-mod="whatsapp">WhatsApp</button>
+      <button class="tab hidden" data-tab="teamshome" data-mod="teams">Teams</button>
+      <button class="tab" data-tab="help" data-mod="all">Ayuda</button>
+    </div>
+    <div class="row" data-row="todayhome">
+      <button class="rbtn primary" data-pcmd="tdNewMail" title="Correo nuevo (Ctrl+N)"></button>
+      <button class="rbtn" data-pcmd="tdNewEvent" title="Evento nuevo para hoy"></button>
+      <button class="rbtn" data-pcmd="tdNewTask" title="Tarea nueva para hoy"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="tdReply" data-need="tdmail" title="Responder (Ctrl+R)"></button>
+      <button class="rbtn" data-pcmd="tdReplyAll" data-need="tdmail" title="Responder a todos (Ctrl+Mayús+R)"></button>
+      <button class="rbtn" data-pcmd="tdForward" data-need="tdmail" title="Reenviar (Ctrl+F)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="tdDelete" data-need="tdmail" title="Eliminar (Supr)"></button>
+      <button class="rbtn" data-pcmd="tdArchive" data-need="tdmail"></button>
+      <button class="rbtn" data-pcmd="tdRead" data-need="tdmail" title="Leído / No leído (Ctrl+Q / Ctrl+U)"></button>
+      <button class="rbtn" data-pcmd="tdFlag" data-need="tdmail" title="Marcar (Insert)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="tdSync" title="Enviar y recibir, calendario y tareas (F9)"></button>
+    </div>
+    <div class="row" data-row="habithome">
+      <button class="rbtn primary" data-pcmd="hbNewMail" data-need="hbperson" title="Correo nuevo a esta persona (Ctrl+N)"></button>
+      <button class="rbtn" data-pcmd="hbReply" data-need="hbperson" title="Responder a su último correo (Ctrl+R)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="hbSummarize" data-need="hbperson" title="Resumir con la IA las últimas conversaciones con esta persona y lo que queda pendiente"></button>
+      <button class="rbtn" data-pcmd="hbSummarizeAll" title="Resumir con la IA a todas las personas con correo nuevo desde el último resumen"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="hbAdd" title="Agregar a mano una persona habitual"></button>
+      <button class="rbtn" data-pcmd="hbIgnore" data-need="hbperson" title="Ignorar a esta persona: deja de aparecer (se deshace en Configuración)"></button>
+      <button class="rbtn" data-pcmd="hbSettings" title="Configurar las conversaciones habituales"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="hbRefresh" title="Actualizar (F5)"></button>
+    </div>
+    <div class="row" data-row="calhome">
+      <button class="rbtn primary" data-pcmd="newEvent" title="Evento nuevo (Ctrl+N)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="today" title="Ir a hoy"></button>
+      <button class="rbtn icon" data-pcmd="prev" title="Anterior (←)"></button>
+      <button class="rbtn icon" data-pcmd="next" title="Siguiente (→)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="vday" title="Día"></button>
+      <button class="rbtn" data-pcmd="vworkweek" title="Semana laboral"></button>
+      <button class="rbtn" data-pcmd="vweek" title="Semana"></button>
+      <button class="rbtn" data-pcmd="vmonth" title="Mes"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="syncPim" title="Actualizar (F9)"></button>
+    </div>
+    <div class="row" data-row="conhome">
+      <button class="rbtn primary" data-pcmd="newContact" title="Contacto nuevo (Ctrl+N)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="editContact" data-need="contact"></button>
+      <button class="rbtn" data-pcmd="deleteContact" data-need="contact" title="Eliminar (Supr)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="mailContact" data-need="contact"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="syncPim" title="Actualizar (F9)"></button>
+    </div>
+    <div class="row" data-row="taskhome">
+      <button class="rbtn primary" data-pcmd="newTask" title="Tarea nueva (Ctrl+N)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="completeTask" data-need="task"></button>
+      <button class="rbtn" data-pcmd="importantTask" data-need="task"></button>
+      <button class="rbtn" data-pcmd="deleteTask" data-need="task" title="Eliminar (Supr)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-pcmd="syncPim" title="Actualizar (F9)"></button>
+    </div>
+    <div class="row active" data-row="home">
+      <button class="rbtn primary" data-cmd="new" title="Correo nuevo (Ctrl+N)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="delete" data-sel="1" title="Eliminar: a Elementos eliminados (Supr). Definitivamente: Mayús+Supr"></button>
+      <button class="rbtn" data-cmd="archive" data-sel="1" title="Archivar"></button>
+      <button class="rbtn" data-cmd="move" data-sel="1" title="Mover a otra carpeta (Ctrl+Mayús+V)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="reply" data-sel="one" title="Responder (Ctrl+R)"></button>
+      <button class="rbtn" data-cmd="reply_all" data-sel="one" title="Responder a todos (Ctrl+Mayús+R)"></button>
+      <button class="rbtn" data-cmd="forward" data-sel="one" title="Reenviar (Ctrl+F)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="toggleRead" data-sel="1" title="Marcar como leído (Ctrl+Q) / no leído (Ctrl+U)"></button>
+      <button class="rbtn" data-cmd="flag" data-sel="1" title="Marcar para seguimiento (Insert)"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="rules" title="Crear, modificar y ejecutar reglas de la bandeja de entrada"></button>
+      <button class="rbtn" data-cmd="publi" title="PubliDetector: remitentes a los que nunca ha contestado, para moverlos a Correo no deseado"></button>
+      <button class="rbtn" data-cmd="spamclean" title="SpamCleaner: analiza la carpeta seleccionada y ordena sus mensajes por probabilidad de spam, para eliminarlos"></button>
+      <button class="rbtn" data-cmd="autoreply" title="Respuestas a clientes propuestas por la IA (y fechas de Autoagendar), para validarlas antes de enviarlas"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="sync" title="Enviar y recibir (F9)"></button>
+    </div>
+    <div class="row" data-row="view">
+      <button class="rbtn" data-cmd="paneRight"></button>
+      <button class="rbtn" data-cmd="paneBottom"></button>
+      <button class="rbtn" data-cmd="paneOff"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="toggleFolders"></button>
+      <button class="rbtn" data-cmd="togglePreview"></button>
+      <button class="rbtn" data-cmd="toggleGroup"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="notifyMail" title="Notificación de Windows al llegar correo nuevo a la Bandeja de entrada"></button>
+      <button class="rbtn" data-cmd="notifyWa" title="Notificación de Windows al llegar un mensaje de WhatsApp"></button>
+      <button class="rbtn" data-cmd="notifyTeams" title="Notificación de Windows al llegar un mensaje de Teams"></button>
+    </div>
+    <div class="row" data-row="sendrecv">
+      <button class="rbtn primary" data-cmd="sync"></button>
+      <button class="rbtn" data-cmd="syncFolder"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="settings"></button>
+    </div>
+    <div class="row" data-row="wahome">
+      <button class="rbtn" data-wcmd="reload" data-app="whatsapp" title="Volver a cargar WhatsApp Web"></button>
+      <button class="rbtn" data-wcmd="browser" data-app="whatsapp" title="Abrir WhatsApp Web en el navegador"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="notifyWa" title="Notificación de Windows al llegar un mensaje de WhatsApp"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-wcmd="close" data-app="whatsapp" title="Cerrar WhatsApp para liberar memoria (la sesión se conserva)"></button>
+    </div>
+    <div class="row" data-row="teamshome">
+      <button class="rbtn" data-wcmd="reload" data-app="teams" title="Volver a cargar Teams"></button>
+      <button class="rbtn" data-wcmd="browser" data-app="teams" title="Abrir Teams en el navegador"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-cmd="notifyTeams" title="Notificación de Windows al llegar un mensaje de Teams"></button>
+      <div class="sep"></div>
+      <button class="rbtn" data-wcmd="close" data-app="teams" title="Cerrar Teams para liberar memoria (la sesión se conserva)"></button>
+    </div>
+    <div class="row" data-row="help">
+      <button class="rbtn" data-cmd="helpdoc"></button>
+      <button class="rbtn" data-cmd="shortcuts"></button>
+      <button class="rbtn" data-cmd="changelog"></button>
+      <button class="rbtn" data-cmd="wishes"></button>
+      <button class="rbtn" data-cmd="about"></button>
+      <button class="rbtn" data-cmd="update"></button>
+    </div>
+  </nav>
+
+  <div id="body" class="mod-mail">
+    <aside id="rail">
+      <button class="railbtn" id="railToday" data-mod="today" title="Hoy: correo, agenda y tareas del día (Ctrl+5)"></button>
+      <button class="railbtn" id="railHabit" data-mod="habit" title="Conversaciones habituales: lo pendiente con las personas con las que más se escribe (Ctrl+8)"></button>
+      <button class="railbtn active" id="railMail" data-mod="mail" title="Correo (Ctrl+1)"></button>
+      <button class="railbtn" id="railCal" data-mod="calendar" title="Calendario (Ctrl+2)"></button>
+      <button class="railbtn" id="railCon" data-mod="contacts" title="Contactos (Ctrl+3)"></button>
+      <button class="railbtn" id="railTask" data-mod="tasks" title="Tareas (Ctrl+4)"></button>
+      <button class="railbtn" id="railWa" data-mod="whatsapp" title="WhatsApp (Ctrl+6)"></button>
+      <button class="railbtn" id="railTeams" data-mod="teams" title="Teams (Ctrl+7)"></button>
+      <div class="spacer"></div>
+      <button class="railbtn" id="railAdd" title="Agregar cuenta o buzón compartido"></button>
+      <button class="railbtn" id="railSettings" title="Configuración: cuentas, ventanas, apariencia y notificaciones"></button>
+    </aside>
+    <section id="folders" class="pane"></section>
+    <div class="splitter" data-split="folders"></div>
+    <section id="content">
+      <section id="list" class="pane">
+        <div class="list-head">
+          <div class="title" id="listTitle">Correo</div>
+          <button class="pivot active" data-filter="all">Todos</button>
+          <button class="pivot" data-filter="unread">No leídos</button>
+          <button class="pivot" data-filter="flagged">Marcados</button>
+          <button class="sort-btn" id="sortBtn"></button>
+        </div>
+        <div id="listLoading" class="loading-bar hidden"></div>
+        <div id="messages" tabindex="0"></div>
+      </section>
+      <div class="splitter" data-split="list"></div>
+      <section id="reading" class="pane"></section>
+    </section>
+    <section id="pim">
+      <section id="pimSide" class="pane"></section>
+      <div class="splitter-gap"></div>
+      <section id="pimMain"></section>
+    </section>
+    <section id="waPane" class="pane">
+      <div class="wa-hold">WhatsApp queda en pausa mientras haya un diálogo, un menú o un aviso abierto.</div>
+    </section>
+  </div>
+  <div id="reminders" class="hidden"></div>
+
+  <footer id="status">
+    <div id="statusLeft"></div>
+    <div class="right" id="statusRight"></div>
+  </footer>
+
+  <script src="common.js"></script>
+  <script src="pim.js"></script>
+  <script src="today.js"></script>
+  <script src="habitual.js"></script>
+  <script src="schedule.js"></script>
+  <script src="rules.js"></script>
+  <script src="folders.js"></script>
+  <script src="publi.js"></script>
+  <script src="spamclean.js"></script>
+  <script src="mailboxes.js"></script>
+  <script src="webapps.js"></script>
+  <script src="notify.js"></script>
+  <script src="settings.js"></script>
+  <script src="sort.js"></script>
+  <script src="update.js"></script>
+  <script src="autoreply.js"></script>
+  <script src="spam.js"></script>
+  <script src="changelog.js"></script>
+  <script src="help.js"></script>
+  <script src="game.js"></script>
+  <script src="wishes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
