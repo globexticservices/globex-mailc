@@ -146,6 +146,10 @@ jobs:
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo tauri android init --ci
+          # Actividad propia: márgenes de las barras del sistema y del teclado (ver el archivo)
+          act=$(find gen/android/app/src/main -name MainActivity.kt | head -n1)
+          echo "MainActivity: $act"; cat "$act"
+          cp android/MainActivity.kt "$act"
           cargo tauri icon icons/icon.png
           cargo tauri android build --apk --ci --target aarch64 --target x86_64
 
@@ -203,15 +207,18 @@ jobs:
           disable-animations: true
           script: |
             adb install -r Globex.MailC_android.apk
+            adb shell pm grant es.globex.mailc android.permission.POST_NOTIFICATIONS || true
             adb shell monkey -p es.globex.mailc -c android.intent.category.LAUNCHER 1
             sleep 25
-            adb exec-out screencap -p > ${{ matrix.profile }}-1.png
+            ids=$(adb shell dumpsys SurfaceFlinger --display-id | grep -oE '^Display [0-9]+' | awk '{print $2}' | tr -d '\r'); echo "pantallas: $ids"
+            shot() { n=0; for id in $ids; do n=$((n+1)); adb exec-out screencap -p -d "$id" > "${{ matrix.profile }}-$1-pantalla$n.png" 2>/dev/null || true; done; adb shell wm size; }
+            shot 1-inicio
             adb emu fold || true
-            sleep 8
-            adb exec-out screencap -p > ${{ matrix.profile }}-2.png
+            sleep 10
+            shot 2-plegado
             adb emu unfold || true
-            sleep 8
-            adb exec-out screencap -p > ${{ matrix.profile }}-3.png
+            sleep 10
+            shot 3-desplegado
             adb logcat -d > logcat.txt || true
             pidof_out=$(adb shell pidof es.globex.mailc || true); echo "pid: $pidof_out"
             grep -iE "FATAL|panicked|globex" logcat.txt | tail -n 60 || true
