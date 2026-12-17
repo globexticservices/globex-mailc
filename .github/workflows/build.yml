@@ -2,49 +2,71 @@
 # Intel) y Linux, y publica una versión (Release) con los instaladores y el latest.json del que se
 # actualizan solos los clientes.
 #
-# Se lanza al subir una etiqueta v* (build-windows.ps1 -Publicar lo hace) o a mano desde «Actions».
+# Se lanza al subir una etiqueta v* (build-windows.ps1 -Publicar lo hace), o a mano para volver a
+# compilar uno solo de los sistemas de una versión ya publicada, p. ej.:
+#   gh workflow run build.yml -f etiqueta=v2.0.23 -f sistema=macOS
 # Secretos necesarios (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           clave privada de firma de las actualizaciones
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  su contraseña (vacía)
 name: Publicar versión
 
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Versión a compilar (etiqueta, p. ej. v2.0.23)"
+        required: true
+      sistema:
+        description: "Sistema a compilar"
+        type: choice
+        options: [todos, Windows, macOS, Linux]
+        default: todos
 
 permissions:
   contents: write
 
 jobs:
+  # Qué sistemas se compilan (todos, o el elegido al lanzarlo a mano)
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        run: |
+          all='[
+            {"name":"Windows","platform":"windows-latest","args":""},
+            {"name":"macOS","platform":"macos-15-intel","args":"--target universal-apple-darwin"},
+            {"name":"Linux","platform":"ubuntu-22.04","args":""}
+          ]'
+          want="${{ inputs.sistema }}"
+          if [ -z "$want" ] || [ "$want" = "todos" ]; then sel="$all"; else sel=$(echo "$all" | jq -c --arg n "$want" '[.[] | select(.name == $n)]'); fi
+          echo "matrix=$(echo "$sel" | jq -c '{include: .}')" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ""
-            name: Windows
-          - platform: macos-latest
-            args: "--target universal-apple-darwin"
-            name: macOS
-          - platform: ubuntu-22.04
-            args: ""
-            name: Linux
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.etiqueta || github.ref }}
 
       - name: Dependencias de Linux
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.name == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -69,8 +91,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: src-tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: "Globex MailC ${{ github.ref_name }}"
+          tagName: ${{ inputs.etiqueta || github.ref_name }}
+          releaseName: "Globex MailC ${{ inputs.etiqueta || github.ref_name }}"
           releaseBody: |
             Descargas:
             - **Windows**: `Globex.MailC_…_x64-setup.exe`
