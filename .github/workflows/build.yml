@@ -231,7 +231,8 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
-          script: bash prueba.sh ${{ matrix.profile }}      - uses: actions/upload-artifact@v4
+          script: bash prueba.sh ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: capturas-${{ matrix.profile }}
