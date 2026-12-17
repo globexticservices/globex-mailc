@@ -1271,3 +1271,35 @@ details.adv > summary { cursor: pointer; font-size: 12px; color: var(--text2); m
 .hd-chk-s b { color: var(--text2); font-weight: 600; }
 .hd-chk-s ul { margin: 2px 0 0; padding-left: 16px; }
 .hd-chk-s li { margin: 1px 0; overflow-wrap: anywhere; }
+/* «Ver cabecera» compacta (2.0.28): arriba lo esencial y plegado el detalle; la cabecera completa ocupa el resto */
+.hd-wrap { gap: 6px; }
+.hd-info { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.hd-ov { display: block; }
+.dialog.hd-dialog { position: absolute; resize: both; overflow: hidden; min-width: 520px; min-height: 380px; }
+.hd-dialog .dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.hd-dialog .hd-wrap { flex: 1; min-height: 0; max-height: none; }
+.hd-dialog .hd-info { flex: 0 1 auto; max-height: 55%; overflow-y: auto; padding-right: 4px; }
+.hd-dialog .hd-raw { flex: 1 1 auto; min-height: 100px; resize: none; }
+.hd-dialog .dfoot { padding: 10px 24px 14px; }
+.hd-dialog h2 { padding: 14px 24px 6px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-ip { padding: 3px 10px; gap: 8px; }
+.hd-ip-v { font-size: 15px; padding: 1px 6px; }
+.sp-box { padding: 6px 10px; gap: 6px; }
+.sp-top { gap: 10px; align-items: flex-start; }
+.sp-txt { flex: 1; min-width: 0; }
+.sp-score { width: 42px; height: 42px; padding-top: 9px; }
+.sp-score b { font-size: 18px; }
+.sp-label { font-size: 14px; }
+.sp-why > summary, details.hd-more > summary { cursor: pointer; font-size: 12px; color: var(--text2); }
+.sp-why[open] > summary { margin-bottom: 3px; }
+.sp-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding-top: 6px; }
+.sp-actions .st-check { margin: 0; }
+details.hd-more > summary { font-weight: 600; }
+details.hd-more[open] > summary { margin-bottom: 4px; }
+.hd-checks { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; align-items: start; }
+.hd-chk { padding: 4px 8px; }
+summary.hd-chk-h { cursor: pointer; list-style: none; }
+summary.hd-chk-h::-webkit-details-marker { display: none; }
+summary.hd-chk-h::after { content: '▾'; font-size: 11px; color: var(--text3); }
+.hd-chk[open] summary.hd-chk-h::after { content: '▴'; }
+.hd-chk-m { width: 18px; height: 18px; font-size: 12px; }

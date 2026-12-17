@@ -120,9 +120,10 @@ function spamHeadHtml(sp) {
     : sp.level === 'warn' ? 'Recomendación: revíselo con cuidado antes de abrir enlaces o adjuntos.'
       : 'No parece spam.';
   const reasons = sp.reasons.sort((a, b) => b.pts - a.pts).map((r) => `<li class="${r.pts > 0 ? 'bad' : r.pts < 0 ? 'good' : ''}"><span>${r.pts > 0 ? '+' : ''}${r.pts}</span>${esc(r.text)}</li>`).join('');
+  // Los motivos, plegados: la nota y la recomendación ya dicen lo esencial
   return `<div class="sp-top"><div class="sp-score"><b>${sp.score}</b><small>/10</small></div>
-      <div><div class="sp-label">${esc(sp.label)}</div><div class="sp-rec">${esc(rec)}</div></div></div>
-    ${reasons ? `<ul class="sp-reasons">${reasons}</ul>` : ''}`;
+      <div class="sp-txt"><div class="sp-label">${esc(sp.label)}</div><div class="sp-rec">${esc(rec)}</div>
+      ${reasons ? `<details class="sp-why"><summary>Motivos (${sp.reasons.length})</summary><ul class="sp-reasons">${reasons}</ul></details>` : ''}</div></div>`;
 }
 
 /** Actualiza la puntuación del panel ya abierto; la acción propuesta solo si el usuario no la ha tocado. */
@@ -130,7 +131,9 @@ function spamPanelUpdate(ov, sp) {
   const box = $('.sp-box', ov);
   if (!box) return;
   box.className = `sp-box sp-${sp.level}`;
+  const open = $('.sp-why', box)?.open;
   $('.sp-head', box).innerHTML = spamHeadHtml(sp);
+  if (open && $('.sp-why', box)) $('.sp-why', box).open = true;
   if (ov._spTouched) return;
   const r = $(`input[name=spAct][value=${sp.level === 'spam' ? 'junk' : 'none'}]`, box);
   if (r) r.checked = true;
@@ -140,21 +143,17 @@ function spamPanelUpdate(ov, sp) {
 
 /** Bloque «Puntuación de spam» con la recomendación y las acciones, para la ventana de cabecera. */
 function spamPanelHtml(sp) {
-  const rec = sp.level === 'spam' ? 'Recomendación: moverlo a Correo no deseado y agregar el remitente a remitentes no deseados.'
-    : sp.level === 'warn' ? 'Recomendación: revíselo con cuidado antes de abrir enlaces o adjuntos.'
-      : 'No parece spam.';
-  const reasons = sp.reasons.sort((a, b) => b.pts - a.pts).map((r) => `<li class="${r.pts > 0 ? 'bad' : r.pts < 0 ? 'good' : ''}"><span>${r.pts > 0 ? '+' : ''}${r.pts}</span>${esc(r.text)}</li>`).join('');
   const canBlock = !!sp.from;
+  const blockTip = 'Lo que llegue de ahí irá directamente a Correo no deseado (regla del servidor: funciona aunque la aplicación esté cerrada). También se mueve lo que ya hay en la Bandeja de entrada, incluido este correo.';
   return `<div class="sp-box sp-${sp.level}">
     <div class="sp-head">${spamHeadHtml(sp)}</div>
     <div class="sp-actions">
-      <div class="sp-sub">¿Qué quiere hacer con este correo?</div>
-      <label class="st-check"><input type="radio" name="spAct" value="none" ${sp.level !== 'spam' ? 'checked' : ''}><span>Dejarlo donde está</span></label>
-      <label class="st-check"><input type="radio" name="spAct" value="junk" ${sp.level === 'spam' ? 'checked' : ''}><span>Moverlo a Correo no deseado</span></label>
-      <label class="st-check"><input type="radio" name="spAct" value="delete"><span>Eliminarlo (a Elementos eliminados)</span></label>
-      ${canBlock ? `<label class="st-check"><input type="checkbox" id="spBlock" ${sp.level === 'spam' ? 'checked' : ''}><span>Agregar a remitentes no deseados:
-        <select id="spBlockWhat"><option value="${esc(sp.from)}">esta dirección (${esc(sp.from)})</option>${sp.fromDomain ? `<option value="@${esc(sp.fromDomain)}">todo el dominio (@${esc(sp.fromDomain)})</option>` : ''}</select></span></label>
-      <div class="hint sp-note">Lo que llegue de ahí irá directamente a Correo no deseado (regla del servidor: funciona aunque la aplicación esté cerrada). También se mueve lo que ya hay en la Bandeja de entrada, incluido este correo.</div>` : ''}
+      <span class="sp-sub">¿Qué hacer?</span>
+      <label class="st-check"><input type="radio" name="spAct" value="none" ${sp.level !== 'spam' ? 'checked' : ''}><span>Dejarlo</span></label>
+      <label class="st-check"><input type="radio" name="spAct" value="junk" ${sp.level === 'spam' ? 'checked' : ''}><span>A Correo no deseado</span></label>
+      <label class="st-check"><input type="radio" name="spAct" value="delete"><span>Eliminarlo</span></label>
+      ${canBlock ? `<label class="st-check sp-block" title="${esc(blockTip)}"><input type="checkbox" id="spBlock" ${sp.level === 'spam' ? 'checked' : ''}><span>Agregar a remitentes no deseados:
+        <select id="spBlockWhat"><option value="${esc(sp.from)}">esta dirección (${esc(sp.from)})</option>${sp.fromDomain ? `<option value="@${esc(sp.fromDomain)}">todo el dominio (@${esc(sp.fromDomain)})</option>` : ''}</select></span></label>` : ''}
     </div></div>`;
 }
 

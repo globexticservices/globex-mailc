@@ -3,6 +3,14 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.28', date: '17/12/2026',
+    items: [
+      ['«Ver cabecera» más compacta', 'Arriba queda lo esencial: la IP de origen, la nota de spam, el remitente, el asunto, la fecha y SPF, DKIM y DMARC en una sola línea. Los motivos de la nota, el resto de datos del mensaje, la ruta y el detalle de cada comprobación se despliegan con un clic. La cabecera completa aprovecha el resto de la ventana.'],
+      ['Ventana de cabecera redimensionable', 'Arrastre la esquina inferior derecha para hacerla más grande o más pequeña; la cabecera completa crece con ella. Recuerda el último tamaño.'],
+      ['Corregida la IP de origen', 'En algunos correos aparecía la hora de envío (por ejemplo 10:23:45) en lugar de la IP: el programa la tomaba por una dirección IPv6. Ahora solo reconoce direcciones IP reales y no mira la fecha de cada salto.'],
+    ],
+  },
+  {
     version: '2.0.27', date: '17/12/2026',
     items: [
       ['SPF, DKIM y DMARC de verdad en «Ver cabecera»', 'Con Exchange Server y ESET Mail Security la cabecera no trae el resultado, y las tarjetas salían «Sin dato». Ahora Globex MailC lo comprueba: consulta en el DNS el registro SPF, la clave DKIM y la política DMARC del remitente, con la IP que anota ESET, y verifica la firma con el mensaje original. Cada tarjeta dice de dónde sale («Según el servidor» o «Comprobado por Globex MailC») y lista sus fuentes. Si la firma DKIM no cuadra porque Exchange reescribió el mensaje al guardarlo, sale «No verificable» y no penaliza.'],

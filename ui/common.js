@@ -693,11 +693,27 @@ function parseHeaders(raw) {
   return out;
 }
 
-const IP_RE = /\b(\d{1,3}(?:\.\d{1,3}){3})\b|\b([0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7})\b/i;
+const IP4_RE = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/g;
+// IPv6 completa (8 grupos) o abreviada con «::». Una hora como 10:23:45 no lo es.
+const IP6_RE = /(?:^|[^0-9a-f:])((?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:)*[0-9a-f]{0,4}::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?![0-9a-f:.])/i;
 
+/** Primera IP del texto: IPv4 válida y, si no hay, IPv6. */
 function ipOf(s) {
-  const m = (s || '').match(IP_RE);
-  return m ? (m[1] || m[2]) : '';
+  s = s || '';
+  for (const m of s.matchAll(IP4_RE)) if (m[1].split('.').every((n) => +n <= 255)) return m[1];
+  const m6 = s.match(IP6_RE);
+  return m6 && m6[1].length > 2 ? m6[1] : '';
+}
+
+/** Parte «from …» de una línea Received, sin la fecha del final (tras «;»), que tiene horas con «:». */
+function receivedFrom(r) {
+  return r.replace(/;[^;]*$/, '').split(/\sby\s/i)[0];
+}
+
+/** IP del servidor que figura en el «from» de una línea Received. */
+function receivedIp(r) {
+  const part = receivedFrom(r);
+  return ipOf((part.match(/\[([^\]]+)\]/) || [])[1]) || ipOf(part.replace(/^from\s+\S+/i, ''));
 }
 
 /** IP privada o local (de la propia red, no dice de dónde viene el correo). */
@@ -729,8 +745,7 @@ function originIp(list) {
   if (!ip) {
     // Received: del más antiguo al más reciente; el primero con una IP pública en su «from»
     for (const r of get('received').reverse()) {
-      const part = r.split(/\sby\s/i)[0];
-      ip = pub(ipOf((part.match(/\[([^\]]+)\]/) || [])[1]) || ipOf(part.replace(/^from\s+\S+/i, '')));
+      ip = pub(receivedIp(r));
       if (ip) { source = 'Received'; break; }
     }
   }
@@ -837,9 +852,9 @@ function authHtml(a, pending = false) {
     const who = !res ? '' : from === 'local' ? 'Comprobado por Globex MailC' : 'Según el servidor';
     const src = sources.length && !waiting ? `<div class="hd-chk-s"><b>${who}.</b> Fuentes:<ul>${sources.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>` : '';
     const mark = waiting ? '…' : { ok: '✓', bad: '✗', mid: '?', none: '–' }[st];
-    return `<div class="hd-chk ${st}">
-      <div class="hd-chk-h"><span class="hd-chk-m">${mark}</span><b>${k.toUpperCase()}</b><span class="hd-chk-l">${label}</span></div>
-      <div class="hd-chk-w">${why}</div>${src}</div>`;
+    // Una línea por tarjeta; el porqué y las fuentes, al desplegarla
+    return `<details class="hd-chk ${st}"><summary class="hd-chk-h" title="Pulse para ver el detalle y las fuentes"><span class="hd-chk-m">${mark}</span><b>${k.toUpperCase()}</b><span class="hd-chk-l">${label}</span></summary>
+      <div class="hd-chk-w">${why}</div>${src}</details>`;
   };
   return `<div class="hd-checks">${card('spf')}${card('dkim')}${card('dmarc')}</div>`;
 }
@@ -854,9 +869,7 @@ function headerSummary(list, auth = null, pending = false) {
     const by = (r.match(/by\s+(\S+)/i) || [])[1] || '';
     const when = r.includes(';') ? r.slice(r.lastIndexOf(';') + 1).trim() : '';
     const t = Date.parse(when);
-    const part = r.split(/\sby\s/i)[0];
-    const ip = ipOf((part.match(/\[([^\]]+)\]/) || [])[1]) || ipOf(part.replace(/^from\s+\S+/i, ''));
-    return { from: from[1] || '', ip, by, t: isNaN(t) ? null : t };
+    return { from: from[1] || '', ip: receivedIp(r), by, t: isNaN(t) ? null : t };
   }).reverse();
   const rows = [['De', first('from')], ['Responder a', first('reply-to')], ['Return-Path', first('return-path')], ['Para', first('to')], ['CC', first('cc')],
     ['Asunto', first('subject')], ['Fecha', first('date')], ['Message-ID', first('message-id')], ['Programa', first('x-mailer') || first('user-agent')]].filter(([, v]) => v);
@@ -873,9 +886,14 @@ function headerSummary(list, auth = null, pending = false) {
     const o = h.ip && h.ip === origin.ip;
     return `<tr${o ? ' class="hd-origin"' : ''}><td>${i + 1}</td><td>${esc(h.from)}${h.ip ? ` <span class="${o ? 'hd-ip-mark' : 'hint'}">[${esc(h.ip)}]</span>` : ''}</td><td>${esc(h.by)}</td><td>${h.t ? esc(fmt(h.t)) : ''}</td><td>${d === null ? '' : d < 60 ? `${d} s` : `${Math.round(d / 60)} min`}</td></tr>`;
   }).join('')}</table>` : '';
-  return `<div class="hd-kv">${rows.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('')}</div>
+  // A la vista solo remitente, asunto y fecha; el resto y la ruta, plegados para dejar sitio a la cabecera
+  const kv = (rs) => `<div class="hd-kv">${rs.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('')}</div>`;
+  const main = rows.filter(([k]) => ['De', 'Asunto', 'Fecha'].includes(k));
+  const more = rows.filter((r) => !main.includes(r));
+  return `${kv(main)}
+    ${more.length ? `<details class="hd-more"><summary>Más datos del mensaje (${more.map(([k]) => k).join(', ')})</summary>${kv(more)}</details>` : ''}
     ${authHtml(auth || authCheck(list), pending)}${warn}
-    ${hopsHtml ? `<div class="hd-sub">Ruta del mensaje (${hops.length} ${hops.length === 1 ? 'salto' : 'saltos'})</div>${hopsHtml}` : ''}`;
+    ${hopsHtml ? `<details class="hd-more"><summary>Ruta del mensaje (${hops.length} ${hops.length === 1 ? 'salto' : 'saltos'})</summary>${hopsHtml}</details>` : ''}`;
 }
 
 /** Tras mover o eliminar desde «Ver cabecera»: se quita de la lista o se cierra su ventana. */
@@ -887,6 +905,34 @@ function afterSpamAction(account, id, kind) {
     setTimeout(() => loadList(false, true), 1500);
   }
   if (typeof loadToday === 'function' && PM?.mod === 'today') setTimeout(() => loadToday(true), 1500);
+}
+
+/**
+ * La ventana «Ver cabecera» se puede redimensionar desde la esquina inferior derecha y recuerda
+ * el último tamaño. Se coloca en una posición fija para que la esquina siga al ratón.
+ */
+function headersResizable(ov) {
+  const dlg = $('.dialog', ov);
+  if (!dlg || IS_MOBILE) return;
+  dlg.classList.add('hd-dialog');
+  ov.classList.add('hd-ov');
+  let size = null;
+  try { size = JSON.parse(localStorage.getItem('hdSize') || 'null'); } catch { /* tamaño guardado ilegible */ }
+  const w = Math.min(size?.w || 900, innerWidth - 40);
+  const h = Math.min(size?.h || Math.round(innerHeight * 0.85), innerHeight - 40);
+  const left = Math.max(20, Math.round((innerWidth - w) / 2));
+  const top = Math.max(20, Math.round((innerHeight - h) / 2));
+  Object.assign(dlg.style, { width: `${w}px`, height: `${h}px`, left: `${left}px`, top: `${top}px`,
+    maxWidth: `calc(100vw - ${left + 10}px)`, maxHeight: `calc(100vh - ${top + 10}px)` });
+  let t;
+  new ResizeObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      // Solo si el usuario lo ha cambiado (no el tamaño con el que se abrió, quizá recortado a la pantalla)
+      if (!document.body.contains(dlg) || (Math.abs(dlg.offsetWidth - w) < 2 && Math.abs(dlg.offsetHeight - h) < 2)) return;
+      localStorage.setItem('hdSize', JSON.stringify({ w: Math.round(dlg.offsetWidth), h: Math.round(dlg.offsetHeight) }));
+    }, 300);
+  }).observe(dlg);
 }
 
 /** Diálogo «Ver cabecera» de un mensaje, con su puntuación de spam y qué hacer con él. */
@@ -902,20 +948,24 @@ async function showHeaders(account, id, subject, folder) {
   const pending = authNeedsLocal(hdrAuth);
   const sp = typeof spamScore === 'function' ? spamScore(parsed, hdrAuth) : null;
   const ctx = { account, id, folder, onDone: (kind) => afterSpamAction(account, id, kind) };
-  const p = dialog(`Cabecera: ${subject || '(sin asunto)'}`, `<div class="hd-wrap">${originHtml(originIp(parsed))}${sp ? spamPanelHtml(sp) : ''}${headerSummary(parsed, hdrAuth, pending)}
+  const p = dialog(`Cabecera: ${subject || '(sin asunto)'}`, `<div class="hd-wrap"><div class="hd-info">${originHtml(originIp(parsed))}${sp ? spamPanelHtml(sp) : ''}${headerSummary(parsed, hdrAuth, pending)}</div>
     <div class="hd-sub">Cabecera completa</div><textarea class="hd-raw" readonly spellcheck="false">${esc(raw.trim())}</textarea></div>`,
     [...(sp ? [{ label: 'Aplicar', primary: true, onClick: async (close, el, ov) => { el.disabled = true; if (await applySpamChoice(ov, ctx)) close(true); else el.disabled = false; } }] : []),
       { label: 'Copiar', onClick: async (_c, el) => { await navigator.clipboard.writeText(raw.trim()).catch(() => {}); el.textContent = 'Copiado'; setTimeout(() => (el.textContent = 'Copiar'), 1500); } },
       { label: 'Cerrar', primary: !sp }], 900);
+  const ov = $$('.overlay').pop();
+  headersResizable(ov);
   if (pending) {
-    const ov = $$('.overlay').pop();
     // Si el usuario ya ha elegido qué hacer con el correo, no se le cambia la elección
     ov.addEventListener('change', (e) => { if (e.target.closest('.sp-actions')) ov._spTouched = true; });
     invoke('auth_check', { account, id, headers: raw })
       .then((local) => {
         if (!document.body.contains(ov)) return;
         const auth = authMerge(hdrAuth, local);
+        // Las tarjetas que el usuario ya tenga desplegadas siguen desplegadas
+        const open = $$('.hd-checks details', ov).map((d) => d.open);
         $('.hd-checks', ov).outerHTML = authHtml(auth);
+        $$('.hd-checks details', ov).forEach((d, i) => { if (open[i]) d.open = true; });
         if (sp) spamPanelUpdate(ov, spamScore(parsed, auth));
       })
       .catch((err) => {

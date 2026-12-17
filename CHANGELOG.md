@@ -3,6 +3,12 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.28 — 17/12/2026
+
+- **«Ver cabecera» compacta**: tarjetas SPF/DKIM/DMARC en una línea (`<details>`, se despliegan con el porqué y las fuentes); motivos del spam, datos secundarios del mensaje y ruta plegados; acciones del spam en una fila. La parte de arriba (`.hd-info`) tiene su propio scroll y un máximo del 55 %; la cabecera completa ocupa el resto.
+- **Ventana redimensionable** (`headersResizable`): `resize: both`, colocada en posición fija para que la esquina siga al ratón; guarda el tamaño en `localStorage.hdSize`. No en el móvil.
+- **Corregido**: la «IP de origen» podía ser la hora de un `Received` (`10:23:45` casaba con el patrón IPv6). Ahora IPv6 solo con 8 grupos o `::`, IPv4 con octetos ≤ 255, y se busca en el «from» de cada `Received` sin la fecha (`receivedIp`).
+
 ## 2.0.27 — 17/12/2026
 
 - **SPF, DKIM y DMARC comprobados por el programa** (`src-tauri/src/authcheck.rs`, comando `auth_check`, crate `mail-auth` con `rust-crypto` + `dns-hickory`, sin aws-lc). Motivo: Exchange Server con ESET Mail Security no deja `Authentication-Results`.

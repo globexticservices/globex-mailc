@@ -1,4 +1,4 @@
-# Pendiente para la próxima versión (después de 2.0.27)
+# Pendiente para la próxima versión (después de 2.0.28)
 
 Peticiones guardadas sin implementar. Se hacen todas juntas cuando se pida sacar nueva versión.
 
