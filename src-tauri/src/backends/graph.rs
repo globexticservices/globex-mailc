@@ -508,6 +508,12 @@ impl GraphClient {
             .unwrap_or_default())
     }
 
+    /// Mensaje completo en formato MIME (.eml), para verificar su firma DKIM.
+    pub async fn mime(&self, id: &str) -> Result<Vec<u8>> {
+        let r = self.req_raw(Method::GET, &format!("/me/messages/{id}/$value"), None).await?;
+        Ok(r.bytes().await?.to_vec())
+    }
+
     /// Respondido / reenviado de varios mensajes.
     pub async fn verbs(&self, ids: &[String]) -> Result<Vec<(String, i64, i64)>> {
         let mut out = vec![];

@@ -264,9 +264,12 @@ function stGeneral(body) {
       ${stCheck('preview', prefs.preview, 'Vista previa del mensaje en la lista', 'Primera línea del texto bajo el asunto.')}
       ${stCheck('grouping', prefs.grouping, 'Agrupar la lista por fecha', 'Hoy, Ayer, Esta semana…')}
       ${stCheck('confirmDelete', !!prefs.confirmDelete, 'Pedir confirmación al eliminar (Supr)', 'Mayús+Supr y Supr en Elementos eliminados siempre la piden.')}
+      ${stCheck('authLocal', authLocalOn(), 'Comprobar SPF, DKIM y DMARC desde el equipo', 'En «Ver cabecera», si el servidor no dejó el resultado en la cabecera, Globex MailC lo comprueba consultando el DNS (registros SPF, claves DKIM y políticas DMARC del remitente) y descargando el mensaje original del servidor para verificar su firma. Cuenta también en la puntuación de spam. Desactivado, solo se usa lo que diga la cabecera.')}
     </div>
     <p class="hint">El tamaño y la posición de las ventanas, y si están maximizadas, se recuerdan al cerrarlas. Intro o doble clic abren un mensaje en su propia ventana.</p>`;
   const apply = (k, v) => {
+    // Se guarda aparte: también la usan las ventanas de mensaje, que no tienen prefs
+    if (k === 'authLocal') return localStorage.setItem('authLocal', v ? '1' : '0');
     prefs[k] = k === 'markReadDelay' ? +v : v;
     savePrefs();
     applyView();

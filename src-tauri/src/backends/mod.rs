@@ -144,6 +144,9 @@ impl Backend {
     pub async fn headers(&self, id: &str) -> Result<String> {
         dispatch!(self, c => c.headers(id).await)
     }
+    pub async fn mime(&self, id: &str) -> Result<Vec<u8>> {
+        dispatch!(self, c => c.mime(id).await)
+    }
     pub async fn get_attachment(&self, msg: &str, att: &str) -> Result<Vec<u8>> {
         dispatch!(self, c => c.get_attachment(msg, att).await)
     }

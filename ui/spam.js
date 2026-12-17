@@ -22,10 +22,11 @@ function baseDomain(d) {
 const SPAM_WORDS = /\b(ganador|has ganado|premio|loter[ií]a|herencia|bitcoin|cripto|urgente|verifi(ca|que) su cuenta|cuenta (suspendida|bloqueada)|contraseña caduca|confirme sus datos|factura pendiente de pago|winner|lottery|verify your account|account (suspended|locked)|password expires|wire transfer|viagra|casino)\b/i;
 
 /**
- * Puntuación de spam de una cabecera ya separada en [nombre, valor].
+ * Puntuación de spam de una cabecera ya separada en [nombre, valor]. uth: SPF/DKIM/DMARC ya
+ * combinados (authMerge); si falta, solo lo que diga la cabecera.
  * Devuelve { score 0–10, level: 'ok' | 'warn' | 'spam', label, reasons: [{ pts, text }] }.
  */
-function spamScore(list) {
+function spamScore(list, auth = null) {
   const get = (n) => list.filter(([k]) => k.toLowerCase() === n).map(([, v]) => v);
   const first = (n) => get(n)[0] || '';
   const reasons = [];
@@ -62,16 +63,27 @@ function spamScore(list) {
   }
   if (/internal/i.test(first('x-ms-exchange-organization-authas'))) add(-3, 'Enviado desde dentro de la organización.');
 
-  // --- Autenticación del remitente
-  const auth = (get('authentication-results').join(' ') + ' ' + get('arc-authentication-results').join(' ')).toLowerCase();
-  const res = (k) => (auth.match(new RegExp(`\\b${k}=([a-z]+)`)) || [])[1] || '';
-  const spf = res('spf'), dkim = res('dkim'), dmarc = res('dmarc');
-  if (dmarc === 'fail') add(3, 'Falla DMARC: el dominio del remitente no autoriza este envío.');
-  if (spf === 'fail') add(2, 'Falla SPF: el servidor que lo envió no está autorizado por el dominio.');
-  else if (spf === 'softfail') add(1, 'SPF dudoso (softfail).');
-  if (dkim === 'fail') add(2, 'Falla DKIM: la firma del mensaje no es válida.');
+  // --- ESET Mail Security (en el servidor Exchange)
+  const esetAs = first('x-eset-as'), esetAntispam = first('x-eset-antispam').trim(), esetResult = first('x-esetresult');
+  const esetR = (esetAs.match(/(?:^|;)\s*R=([^;]+)/i) || [])[1]?.trim() || '';
+  if (esetResult && !/^clean\b/i.test(esetResult.trim())) { serverSaid = true; add(6, `ESET detectó una amenaza en el mensaje (${esetResult.trim()}).`); }
+  if ((esetAntispam && !/^ok$/i.test(esetAntispam)) || (esetR && !/^ok$/i.test(esetR))) { serverSaid = true; add(5, `ESET Mail Security lo marcó como spam (${esetAntispam || 'R=' + esetR}).`); }
+  else if (/^ok$/i.test(esetAntispam) || /^ok$/i.test(esetR)) { serverSaid = true; add(-1, 'ESET Mail Security no lo considera spam.'); }
+
+  // --- Autenticación del remitente: lo mismo que las tarjetas SPF / DKIM / DMARC de «Ver cabecera»
+  const a = auth || authCheck(list);
+  const spf = a.spf.res, dkim = a.dkim.res, dmarc = a.dmarc.res;
+  const by = (k) => (a[k].from === 'local' ? ' (comprobado por Globex MailC)' : '');
+  if (dmarc === 'fail') add(3, `Falla DMARC: el dominio del remitente no respalda este envío${by('dmarc')}.`);
+  if (spf === 'fail' || spf === 'hardfail') add(2, `Falla SPF: el servidor que lo entregó no está autorizado por el dominio${by('spf')}.`);
+  else if (spf === 'softfail') add(1, `SPF dudoso (softfail)${by('spf')}.`);
+  if (dkim === 'fail') add(2, `Falla DKIM: la firma del mensaje no es válida${by('dkim')}.`);
   if (spf === 'pass' && dkim === 'pass' && (dmarc === 'pass' || dmarc === 'bestguesspass')) add(-2, 'SPF, DKIM y DMARC correctos.');
-  else if (auth && !spf && !dkim && !dmarc) add(0, 'Sin datos de autenticación.');
+  else if (spf === 'pass' && dmarc === 'pass') add(-1, 'SPF y DMARC correctos.');
+  else if (spf === 'pass' && dkim === 'pass' && dmarc === 'none') add(-1, 'SPF y DKIM correctos (el dominio no publica DMARC).');
+  const internal = /internal/i.test(first('x-ms-exchange-organization-authas'));
+  if (!internal && spf === 'none' && dkim === 'none') add(1, 'Ni SPF ni firma DKIM: no hay forma de saber si el remitente es quien dice.');
+  else if (!spf && !dkim && !dmarc) add(0, 'Sin datos de autenticación.');
 
   // --- Remitente
   const fromRaw = first('from');
@@ -102,6 +114,30 @@ function spamScore(list) {
   return { score, level, label, reasons: reasons.filter((r) => r.pts !== 0 || r.text.startsWith('Sin')), from, fromDomain: domOf(from) };
 }
 
+/** Nota, etiqueta, recomendación y motivos (la parte que cambia al terminar la comprobación SPF/DKIM/DMARC). */
+function spamHeadHtml(sp) {
+  const rec = sp.level === 'spam' ? 'Recomendación: moverlo a Correo no deseado y agregar el remitente a remitentes no deseados.'
+    : sp.level === 'warn' ? 'Recomendación: revíselo con cuidado antes de abrir enlaces o adjuntos.'
+      : 'No parece spam.';
+  const reasons = sp.reasons.sort((a, b) => b.pts - a.pts).map((r) => `<li class="${r.pts > 0 ? 'bad' : r.pts < 0 ? 'good' : ''}"><span>${r.pts > 0 ? '+' : ''}${r.pts}</span>${esc(r.text)}</li>`).join('');
+  return `<div class="sp-top"><div class="sp-score"><b>${sp.score}</b><small>/10</small></div>
+      <div><div class="sp-label">${esc(sp.label)}</div><div class="sp-rec">${esc(rec)}</div></div></div>
+    ${reasons ? `<ul class="sp-reasons">${reasons}</ul>` : ''}`;
+}
+
+/** Actualiza la puntuación del panel ya abierto; la acción propuesta solo si el usuario no la ha tocado. */
+function spamPanelUpdate(ov, sp) {
+  const box = $('.sp-box', ov);
+  if (!box) return;
+  box.className = `sp-box sp-${sp.level}`;
+  $('.sp-head', box).innerHTML = spamHeadHtml(sp);
+  if (ov._spTouched) return;
+  const r = $(`input[name=spAct][value=${sp.level === 'spam' ? 'junk' : 'none'}]`, box);
+  if (r) r.checked = true;
+  const b = $('#spBlock', box);
+  if (b) b.checked = sp.level === 'spam';
+}
+
 /** Bloque «Puntuación de spam» con la recomendación y las acciones, para la ventana de cabecera. */
 function spamPanelHtml(sp) {
   const rec = sp.level === 'spam' ? 'Recomendación: moverlo a Correo no deseado y agregar el remitente a remitentes no deseados.'
@@ -110,9 +146,7 @@ function spamPanelHtml(sp) {
   const reasons = sp.reasons.sort((a, b) => b.pts - a.pts).map((r) => `<li class="${r.pts > 0 ? 'bad' : r.pts < 0 ? 'good' : ''}"><span>${r.pts > 0 ? '+' : ''}${r.pts}</span>${esc(r.text)}</li>`).join('');
   const canBlock = !!sp.from;
   return `<div class="sp-box sp-${sp.level}">
-    <div class="sp-top"><div class="sp-score"><b>${sp.score}</b><small>/10</small></div>
-      <div><div class="sp-label">${esc(sp.label)}</div><div class="sp-rec">${esc(rec)}</div></div></div>
-    ${reasons ? `<ul class="sp-reasons">${reasons}</ul>` : ''}
+    <div class="sp-head">${spamHeadHtml(sp)}</div>
     <div class="sp-actions">
       <div class="sp-sub">¿Qué quiere hacer con este correo?</div>
       <label class="st-check"><input type="radio" name="spAct" value="none" ${sp.level !== 'spam' ? 'checked' : ''}><span>Dejarlo donde está</span></label>

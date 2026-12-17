@@ -1,6 +1,6 @@
 [package]
 name = "globex-mailc"
-version = "2.0.26"
+version = "2.0.27"
 description = "Cliente de correo para Microsoft Exchange Server y Exchange Online"
 edition = "2021"
 rust-version = "1.80"
@@ -37,6 +37,8 @@ getrandom = "0.2"
 urlencoding = "2"
 regex = "1"
 anyhow = "1"
+# SPF, DKIM y DMARC comprobados por el propio programa (Ver cabecera); criptografía en Rust puro
+mail-auth = { version = "0.17", default-features = false, features = ["rust-crypto", "dns-hickory"] }
 
 # Solo en el ordenador: una sola copia abierta, posición de las ventanas y actualizador firmado de Tauri
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

@@ -759,6 +759,21 @@ impl EwsClient {
         Ok(xml::ext_prop(item, 0x7D).unwrap_or_default())
     }
 
+    /// Mensaje completo en formato MIME (.eml), para verificar su firma DKIM. Exchange lo regenera a
+    /// partir de lo que guarda, así que puede no ser idéntico byte a byte al que llegó.
+    pub async fn mime(&self, id: &str) -> Result<Vec<u8>> {
+        let body = format!(
+            r#"<m:GetItem><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:IncludeMimeContent>true</t:IncludeMimeContent></m:ItemShape><m:ItemIds>{}</m:ItemIds></m:GetItem>"#,
+            item_ids(&[id.to_string()])
+        );
+        let resp = self.call(&body).await?;
+        let doc = roxmltree::Document::parse(&resp)?;
+        let rm = response_messages(&doc, true)?;
+        let item = rm.first().and_then(|n| child(*n, "Items")).and_then(|i| elements(i).next()).ok_or_else(|| anyhow!("El mensaje ya no existe"))?;
+        let mime = find(item, "MimeContent").and_then(|n| n.text()).unwrap_or("");
+        Ok(B64.decode(mime.replace(['\r', '\n'], "")).unwrap_or_default())
+    }
+
     /// Respondido / reenviado de varios mensajes (solo esas propiedades: petición ligera).
     pub async fn verbs(&self, ids: &[String]) -> Result<Vec<(String, i64, i64)>> {
         let mut out = vec![];

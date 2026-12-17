@@ -3,6 +3,25 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.27 — 17/12/2026
+
+- **SPF, DKIM y DMARC comprobados por el programa** (`src-tauri/src/authcheck.rs`, comando `auth_check`, crate `mail-auth` con `rust-crypto` + `dns-hickory`, sin aws-lc). Motivo: Exchange Server con ESET Mail Security no deja `Authentication-Results`.
+  - **SPF**: la IP de entrada sale de `IPC=` en `X-ESET-AS` o, si no, del primer `Received` con IP pública; con el HELO de ese salto y el `Return-Path`.
+  - **DKIM**: con el MIME del mensaje (`Backend::mime`: EWS `IncludeMimeContent`, Graph `$value`). Si no verifica (Neutral o Fail), sale `unverifiable`, porque Exchange regenera el MIME. Clave ausente: `permerror`.
+  - **DMARC**: tree walk de `_dmarc` y alineación; si falla solo por un DKIM no verificable y el SPF no está alineado, sale `unverifiable`.
+  - DNS del sistema, o Cloudflare si no se puede leer su configuración. Caché en memoria por mensaje y límite de 25 s.
+- `ui/common.js`:
+  - `authCheck` lee también `X-MS-Exchange-Organization-SenderIdResult`;
+  - `authMerge` da prioridad a la cabecera;
+  - `authHtml` muestra el estado «Comprobando…», quién lo dice y la lista de fuentes;
+  - `showHeaders` pinta al momento y completa al llegar `auth_check`.
+- `ui/spam.js`:
+  - `spamScore(list, auth)` usa el mismo resultado que las tarjetas;
+  - nuevo veredicto de ESET (`X-EsetResult`, `X-ESET-Antispam`, `R=` de `X-ESET-AS`);
+  - `spamPanelUpdate` actualiza la nota sin pisar la acción si el usuario ya la eligió.
+- Ajuste `authLocal` (localStorage) en Configuración → Ventanas y lectura.
+- «Acerca de» (rueda dentada): botón «Buscar actualizaciones» (`checkForUpdates(true)`) y aviso de la versión publicada (`gh_check_update`).
+
 ## 2.0.26 — 17/12/2026
 
 - **SPF, DKIM y DMARC** en «Ver cabecera»: `authCheck` / `authHtml` en `ui/common.js`. Lee `Authentication-Results`, luego `ARC-Authentication-Results` y, para SPF, `Received-SPF`. Tarjetas Cumple / No cumple / Dudoso / Sin dato con dominio (`smtp.mailfrom`, `header.d`, `header.from`) y explicación. Sustituye a las etiquetas en bruto.

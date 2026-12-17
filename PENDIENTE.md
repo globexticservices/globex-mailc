@@ -1,8 +1,19 @@
-# Pendiente para la próxima versión (después de 2.0.26)
+# Pendiente para la próxima versión (después de 2.0.27)
 
 Peticiones guardadas sin implementar. Se hacen todas juntas cuando se pida sacar nueva versión.
 
 (Nada pendiente.)
+
+**Descartado por ahora** (2026-12-17): versión para iPhone. Se habló de dos caminos:
+- TestFlight, que necesita una cuenta de desarrollador de Apple (99 €/año);
+- AltStore con un Apple ID gratuito: la firma caduca a los 7 días, se renueva con AltServer en la misma wifi, admite como máximo 3 apps y no se actualiza sola.
+
+Retomarlo solo si se pide.
+
+**Descartado por ahora** (2026-12-17): que Android se actualice sola.
+- Hoy avisa al abrir la app, se descarga el APK con el navegador y el usuario pulsa Instalar.
+- Mejora estudiada: la app descarga ella misma el APK y abre el instalador con `PackageInstaller` (permiso `REQUEST_INSTALL_PACKAGES`). Desde Android 12, con `USER_ACTION_NOT_REQUIRED`, podría actualizarse sin preguntar si la app es la que instaló la versión anterior; está sin probar en Samsung.
+- Alternativa: Google Play, con una prueba privada y una cuenta de desarrollador de 25 $.
 
 ## Al sacar cada versión (forma de trabajar, 2026-12-17)
 

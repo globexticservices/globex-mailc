@@ -3,6 +3,7 @@
 
 mod accounts;
 mod addressbook;
+mod authcheck;
 mod backends;
 mod cache;
 mod cache_pim;
@@ -232,6 +233,7 @@ pub fn run() {
             commands::pick_folder,
             commands::app_version,
             commands::graph_builtin_client,
+            commands::auth_check,
             commands::get_headers,
             commands::my_addresses,
             commands::resolve_addresses,

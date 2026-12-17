@@ -1129,7 +1129,16 @@ function showAbout() {
   invoke('app_version').then((v) => { const el = $('#aboutVer'); if (el) el.textContent = v; }).catch(() => {});
   dialog('Acerca de Globex MailC', `<div class="about-top"><img id="aboutIcon" src="app-icon.png" alt="" draggable="false"><p><b>Globex MailC <span id="aboutVer"></span></b></p></div>
     <p>Cliente de correo de escritorio para Microsoft Exchange Server (EWS) y Exchange Online / Microsoft 365 (Microsoft Graph).</p>
-    <p>Rust · Tauri 2 · SQLite (caché sin conexión) · Tantivy (búsqueda de texto completo).</p>`, [{ label: 'Cerrar', primary: true }], 460);
+    <p>Rust · Tauri 2 · SQLite (caché sin conexión) · Tantivy (búsqueda de texto completo).</p>
+    <p class="hint" id="aboutUpd">Comprobando si hay una versión nueva…</p>`, [
+    { label: 'Buscar actualizaciones', primary: true, onClick: (close) => { close(true); checkForUpdates(true); } },
+    { label: 'Cerrar' },
+  ], 460);
+  // Si hay versión nueva se dice aquí mismo; el botón la instala
+  invoke('gh_check_update').then((g) => {
+    const el = $('#aboutUpd');
+    if (el) el.textContent = g.update ? `Hay una versión nueva: la ${g.available}. Pulse «Buscar actualizaciones» para instalarla.` : g.note || 'Tiene la última versión.';
+  }).catch(() => { const el = $('#aboutUpd'); if (el) el.textContent = 'No se pudo consultar GitHub; «Buscar actualizaciones» probará también la carpeta de red.'; });
   const ov = [...document.querySelectorAll('.overlay')].pop();
   if (ov && typeof wireGameEgg === 'function') wireGameEgg(ov);
 }

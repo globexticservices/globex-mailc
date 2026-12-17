@@ -1265,3 +1265,9 @@ html.mobile #searchServer { padding: 0 8px; }
 /* «Opciones avanzadas» plegables en Agregar cuenta */
 details.adv { margin-top: 10px; }
 details.adv > summary { cursor: pointer; font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+/* Fuentes de cada comprobación SPF / DKIM / DMARC */
+.hd-chk-d { display: block; margin-top: 2px; color: var(--text3); }
+.hd-chk-s { font-size: 11px; color: var(--text3); margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 5px; }
+.hd-chk-s b { color: var(--text2); font-weight: 600; }
+.hd-chk-s ul { margin: 2px 0 0; padding-left: 16px; }
+.hd-chk-s li { margin: 1px 0; overflow-wrap: anywhere; }

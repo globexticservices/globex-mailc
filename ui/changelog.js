@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.27', date: '17/12/2026',
+    items: [
+      ['SPF, DKIM y DMARC de verdad en «Ver cabecera»', 'Con Exchange Server y ESET Mail Security la cabecera no trae el resultado, y las tarjetas salían «Sin dato». Ahora Globex MailC lo comprueba: consulta en el DNS el registro SPF, la clave DKIM y la política DMARC del remitente, con la IP que anota ESET, y verifica la firma con el mensaje original. Cada tarjeta dice de dónde sale («Según el servidor» o «Comprobado por Globex MailC») y lista sus fuentes. Si la firma DKIM no cuadra porque Exchange reescribió el mensaje al guardarlo, sale «No verificable» y no penaliza.'],
+      ['Cuentan en la puntuación de spam', 'SPF, DKIM y DMARC suman si fallan y restan si son correctos, igual que en las tarjetas. También cuenta el veredicto de ESET Mail Security: si lo marca como spam o detecta una amenaza, la nota sube mucho.'],
+      ['Se puede desactivar', 'Configuración → Ventanas y lectura → «Comprobar SPF, DKIM y DMARC desde el equipo». Desactivado, solo se usa lo que diga la cabecera.'],
+      ['Actualizar desde «Acerca de»', 'La ventana Acerca de (rueda dentada → Acerca de Globex MailC) dice si hay una versión nueva y tiene el botón «Buscar actualizaciones» para instalarla en el momento.'],
+    ],
+  },
+  {
     version: '2.0.26', date: '17/12/2026',
     items: [
       ['SPF, DKIM y DMARC en «Ver cabecera»', 'Arriba aparecen tres tarjetas: SPF, DKIM y DMARC, cada una con ✓ Cumple, ✗ No cumple, ? Dudoso o «Sin dato», el dominio comprobado y qué significa. Es lo que comprobó el servidor al recibir el correo (Authentication-Results, ARC y Received-SPF); se ve aunque no haya datos.'],

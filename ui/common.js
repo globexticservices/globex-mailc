@@ -744,60 +744,108 @@ function originHtml(o) {
   return `<div class="hd-ips">${o.ip ? box('IP de origen', o.ip, `Servidor que entregó el correo (según ${esc(o.source)})`) : ''}${o.client ? box('IP del remitente', o.client, 'Equipo desde el que se escribió (X-Originating-IP)') : ''}</div>`;
 }
 
+/** ¿Comprobar SPF, DKIM y DMARC desde el equipo (DNS) cuando la cabecera no lo dice? (Configuración) */
+const authLocalOn = () => localStorage.getItem('authLocal') !== '0';
+
 /**
- * SPF, DKIM y DMARC según lo que comprobó el servidor que recibió el correo (sin consultar internet).
- * Se lee Authentication-Results; si no está, ARC-Authentication-Results y, para SPF, Received-SPF.
- * Devuelve por cada uno { res, domain, src } (res vacío: sin dato).
+ * SPF, DKIM y DMARC según lo que comprobó el servidor que recibió el correo, leído de la cabecera:
+ * Authentication-Results; si no está, ARC-Authentication-Results y, para SPF, Received-SPF y
+ * X-MS-Exchange-Organization-SenderIdResult (agente Sender ID de Exchange Server).
+ * Devuelve por cada uno { res, domain, detail, sources, from: 'server' } (res vacío: la cabecera no lo dice).
  */
 function authCheck(list) {
   const get = (n) => list.filter(([k]) => k.toLowerCase() === n).map(([, v]) => v);
   const sources = [['Authentication-Results', get('authentication-results')], ['ARC-Authentication-Results', get('arc-authentication-results')]];
   const dom = (s) => (s || '').replace(/^.*@/, '').replace(/[>;\s].*$/, '').toLowerCase();
   const prop = { spf: /smtp\.mailfrom=([^\s;]+)/i, dkim: /header\.d=([^\s;]+)/i, dmarc: /header\.from=([^\s;]+)/i };
+  const src = (name) => [`Cabecera ${name}, escrita por el servidor que recibió el correo`];
   const out = {};
   for (const k of ['spf', 'dkim', 'dmarc']) {
-    out[k] = { res: '', domain: '', src: '' };
+    out[k] = { res: '', domain: '', detail: '', sources: [], from: 'server' };
     for (const [name, vals] of sources) {
       // Cada resultado va separado por «;»: «dkim=pass (…) header.d=dominio»
       const parts = vals.flatMap((v) => v.split(';')).map((p) => p.trim()).filter((p) => new RegExp(`^${k}=`, 'i').test(p));
       if (!parts.length) continue;
       // DKIM puede llevar varias firmas: vale si alguna es correcta
       const best = parts.find((p) => /=pass\b/i.test(p)) || parts[0];
-      out[k] = { res: (best.match(/=([a-z]+)/i) || [])[1]?.toLowerCase() || '', domain: dom((best.match(prop[k]) || [])[1]), src: name };
+      out[k] = { res: (best.match(/=([a-z]+)/i) || [])[1]?.toLowerCase() || '', domain: dom((best.match(prop[k]) || [])[1]), detail: '', sources: src(name), from: 'server' };
       if (k === 'spf' && !out[k].domain) out[k].domain = dom((best.match(/smtp\.helo=([^\s;]+)/i) || [])[1]);
       break;
     }
   }
   if (!out.spf.res) {
     const r = get('received-spf')[0];
-    if (r) out.spf = { res: r.trim().split(/[\s(]/)[0].toLowerCase(), domain: dom((r.match(/domain of\s+(\S+)/i) || [])[1]), src: 'Received-SPF' };
+    const sid = get('x-ms-exchange-organization-senderidresult')[0];
+    if (r) out.spf = { res: r.trim().split(/[\s(]/)[0].toLowerCase(), domain: dom((r.match(/domain of\s+(\S+)/i) || [])[1]), detail: '', sources: src('Received-SPF'), from: 'server' };
+    else if (sid) out.spf = { res: sid.trim().toLowerCase(), domain: '', detail: '', sources: src('X-MS-Exchange-Organization-SenderIdResult'), from: 'server' };
   }
   return out;
 }
 
-/** Tarjetas de SPF, DKIM y DMARC: cumple, no cumple, dudoso o sin dato, con el dominio y qué significa. */
-function authHtml(a) {
+/** Lo que dice la cabecera y, para lo que no diga, lo comprobado por el programa (`local`, de auth_check). */
+function authMerge(hdr, local) {
+  const out = {};
+  for (const k of ['spf', 'dkim', 'dmarc']) out[k] = hdr[k].res || !local ? hdr[k] : { ...local[k], from: 'local' };
+  return out;
+}
+
+/** ¿Falta algo que pueda comprobar el programa? */
+const authNeedsLocal = (hdr) => authLocalOn() && ['spf', 'dkim', 'dmarc'].some((k) => !hdr[k].res);
+
+/**
+ * Tarjetas de SPF, DKIM y DMARC: cumple, no cumple, dudoso o sin dato, con el dominio, qué significa
+ * y de dónde sale cada dato. `pending`: el programa aún está comprobando lo que falta.
+ */
+function authHtml(a, pending = false) {
   const D = (d) => (d ? `«${esc(d)}»` : 'el dominio');
   const text = {
-    spf: { ok: (d) => `El servidor que lo entregó está autorizado por ${D(d)} para enviar su correo.`, bad: (d) => `${D(d)} no autoriza al servidor que lo entregó.`, mid: (d) => `${D(d)} no dice si el servidor que lo entregó está autorizado.` },
-    dkim: { ok: (d) => `Firmado por ${D(d)} y sin cambios por el camino.`, bad: (d) => `La firma de ${D(d)} no es válida, o el mensaje se modificó por el camino.`, mid: () => 'El mensaje no viene firmado.' },
-    dmarc: { ok: (d) => `El remitente que se ve (${D(d)}) está respaldado por SPF o DKIM.`, bad: (d) => `El remitente que se ve (${D(d)}) no está respaldado ni por SPF ni por DKIM: posible suplantación.`, mid: (d) => `${D(d)} no tiene política DMARC publicada, o no se pudo comprobar.` },
+    spf: {
+      ok: (d) => `El servidor que lo entregó está autorizado por ${D(d)} para enviar su correo.`,
+      bad: (d) => `${D(d)} no autoriza al servidor que lo entregó.`,
+      soft: (d) => `${D(d)} dice que el servidor que lo entregó probablemente no está autorizado (softfail).`,
+      none: (d) => `${D(d)} no publica registro SPF.`,
+      mid: (d) => `${D(d)} no dice si el servidor que lo entregó está autorizado.`,
+    },
+    dkim: {
+      ok: (d) => `Firmado por ${D(d)} y sin cambios por el camino.`,
+      bad: (d) => `La firma de ${D(d)} no es válida, o el mensaje se modificó por el camino.`,
+      none: () => 'El mensaje no viene firmado.',
+      mid: () => 'No se ha podido verificar la firma.',
+    },
+    dmarc: {
+      ok: (d) => `El remitente que se ve (${D(d)}) está respaldado por SPF o DKIM.`,
+      bad: (d) => `El remitente que se ve (${D(d)}) no está respaldado ni por SPF ni por DKIM: posible suplantación.`,
+      none: (d) => `${D(d)} no publica política DMARC.`,
+      mid: (d) => `No se ha podido comprobar la política DMARC de ${D(d)}.`,
+    },
   };
   const card = (k) => {
-    const { res, domain, src } = a[k];
-    const st = !res ? 'none' : res === 'pass' ? 'ok' : ['fail', 'softfail', 'hardfail', 'permerror'].includes(res) ? 'bad' : 'mid';
-    const label = { ok: 'Cumple', bad: 'No cumple', mid: 'Dudoso', none: 'Sin dato' }[st];
-    const mark = { ok: '✓', bad: '✗', mid: '?', none: '–' }[st];
-    const why = st === 'none' ? 'El servidor que lo recibió no dejó este resultado en la cabecera.' : text[k][st](domain);
-    return `<div class="hd-chk ${st}"${src ? ` title="Según ${esc(src)}: ${esc(k)}=${esc(res)}"` : ''}>
+    const { res, domain, detail, sources = [], from } = a[k];
+    const waiting = !res && pending;
+    // Estado de la tarjeta y su texto
+    let st, label, why;
+    if (waiting) { st = 'none'; label = 'Comprobando…'; why = 'Consultando el DNS del remitente…'; }
+    else if (!res) { st = 'none'; label = 'Sin dato'; why = authLocalOn() ? 'El servidor que lo recibió no dejó este resultado en la cabecera.' : 'El servidor que lo recibió no dejó este resultado en la cabecera, y la comprobación desde el equipo está desactivada en Configuración.'; }
+    else if (res === 'pass') { st = 'ok'; label = 'Cumple'; why = text[k].ok(domain); }
+    else if (['fail', 'hardfail'].includes(res) || (k === 'spf' && res === 'permerror')) { st = 'bad'; label = 'No cumple'; why = res === 'permerror' ? `El registro SPF de ${D(domain)} está mal escrito.` : text[k].bad(domain); }
+    else if (res === 'softfail') { st = 'mid'; label = 'Dudoso'; why = text.spf.soft(domain); }
+    else if (res === 'none') { st = 'mid'; label = k === 'dkim' ? 'Sin firma' : 'No publicado'; why = text[k].none(domain); }
+    else if (res === 'unverifiable') { st = 'mid'; label = 'No verificable'; why = text[k].mid(domain); }
+    else if (res === 'temperror') { st = 'none'; label = 'No comprobado'; why = 'No se pudo consultar el DNS en este momento.'; }
+    else { st = 'mid'; label = 'Dudoso'; why = text[k].mid(domain); }
+    if (detail && !waiting) why += ` <span class="hd-chk-d">${esc(detail)}</span>`;
+    const who = !res ? '' : from === 'local' ? 'Comprobado por Globex MailC' : 'Según el servidor';
+    const src = sources.length && !waiting ? `<div class="hd-chk-s"><b>${who}.</b> Fuentes:<ul>${sources.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>` : '';
+    const mark = waiting ? '…' : { ok: '✓', bad: '✗', mid: '?', none: '–' }[st];
+    return `<div class="hd-chk ${st}">
       <div class="hd-chk-h"><span class="hd-chk-m">${mark}</span><b>${k.toUpperCase()}</b><span class="hd-chk-l">${label}</span></div>
-      <div class="hd-chk-w">${why}</div></div>`;
+      <div class="hd-chk-w">${why}</div>${src}</div>`;
   };
   return `<div class="hd-checks">${card('spf')}${card('dkim')}${card('dmarc')}</div>`;
 }
 
 /** Resumen legible: remitente, autenticación (SPF/DKIM/DMARC) y servidores por los que pasó. */
-function headerSummary(list) {
+function headerSummary(list, auth = null, pending = false) {
   const origin = originIp(list);
   const get = (n) => list.filter(([k]) => k.toLowerCase() === n).map(([, v]) => v);
   const first = (n) => get(n)[0] || '';
@@ -826,7 +874,7 @@ function headerSummary(list) {
     return `<tr${o ? ' class="hd-origin"' : ''}><td>${i + 1}</td><td>${esc(h.from)}${h.ip ? ` <span class="${o ? 'hd-ip-mark' : 'hint'}">[${esc(h.ip)}]</span>` : ''}</td><td>${esc(h.by)}</td><td>${h.t ? esc(fmt(h.t)) : ''}</td><td>${d === null ? '' : d < 60 ? `${d} s` : `${Math.round(d / 60)} min`}</td></tr>`;
   }).join('')}</table>` : '';
   return `<div class="hd-kv">${rows.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('')}</div>
-    ${authHtml(authCheck(list))}${warn}
+    ${authHtml(auth || authCheck(list), pending)}${warn}
     ${hopsHtml ? `<div class="hd-sub">Ruta del mensaje (${hops.length} ${hops.length === 1 ? 'salto' : 'saltos'})</div>${hopsHtml}` : ''}`;
 }
 
@@ -849,13 +897,33 @@ async function showHeaders(account, id, subject, folder) {
     return dialog('Cabecera del mensaje', `<p>Este mensaje no tiene encabezados de Internet.</p><p class="hint">Es lo normal en los mensajes enviados desde este buzón, los borradores y los que se crearon dentro de la organización sin pasar por Internet.</p>`, [{ label: 'Cerrar', primary: true }], 460);
   }
   const parsed = parseHeaders(raw);
-  const sp = typeof spamScore === 'function' ? spamScore(parsed) : null;
+  // SPF/DKIM/DMARC: lo que diga la cabecera al momento; lo que falte, comprobado por el programa (DNS)
+  const hdrAuth = authCheck(parsed);
+  const pending = authNeedsLocal(hdrAuth);
+  const sp = typeof spamScore === 'function' ? spamScore(parsed, hdrAuth) : null;
   const ctx = { account, id, folder, onDone: (kind) => afterSpamAction(account, id, kind) };
-  const p = dialog(`Cabecera: ${subject || '(sin asunto)'}`, `<div class="hd-wrap">${originHtml(originIp(parsed))}${sp ? spamPanelHtml(sp) : ''}${headerSummary(parsed)}
+  const p = dialog(`Cabecera: ${subject || '(sin asunto)'}`, `<div class="hd-wrap">${originHtml(originIp(parsed))}${sp ? spamPanelHtml(sp) : ''}${headerSummary(parsed, hdrAuth, pending)}
     <div class="hd-sub">Cabecera completa</div><textarea class="hd-raw" readonly spellcheck="false">${esc(raw.trim())}</textarea></div>`,
     [...(sp ? [{ label: 'Aplicar', primary: true, onClick: async (close, el, ov) => { el.disabled = true; if (await applySpamChoice(ov, ctx)) close(true); else el.disabled = false; } }] : []),
       { label: 'Copiar', onClick: async (_c, el) => { await navigator.clipboard.writeText(raw.trim()).catch(() => {}); el.textContent = 'Copiado'; setTimeout(() => (el.textContent = 'Copiar'), 1500); } },
       { label: 'Cerrar', primary: !sp }], 900);
+  if (pending) {
+    const ov = $$('.overlay').pop();
+    // Si el usuario ya ha elegido qué hacer con el correo, no se le cambia la elección
+    ov.addEventListener('change', (e) => { if (e.target.closest('.sp-actions')) ov._spTouched = true; });
+    invoke('auth_check', { account, id, headers: raw })
+      .then((local) => {
+        if (!document.body.contains(ov)) return;
+        const auth = authMerge(hdrAuth, local);
+        $('.hd-checks', ov).outerHTML = authHtml(auth);
+        if (sp) spamPanelUpdate(ov, spamScore(parsed, auth));
+      })
+      .catch((err) => {
+        if (!document.body.contains(ov)) return;
+        $('.hd-checks', ov).outerHTML = authHtml(hdrAuth);
+        $('.hd-checks', ov).insertAdjacentHTML('afterend', `<div class="hint">No se pudo comprobar desde el equipo: ${esc(String(err))}</div>`);
+      });
+  }
   // Pulsar la IP la copia
   document.querySelectorAll('.hd-ip-v').forEach((b) => b.addEventListener('click', async () => {
     await navigator.clipboard.writeText(b.dataset.ip).catch(() => {});

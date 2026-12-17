@@ -801,6 +801,23 @@ pub async fn get_headers(state: St<'_>, account: String, id: String) -> Res<Stri
     b.headers(&id).await.map_err(e)
 }
 
+/// SPF, DKIM y DMARC comprobados por el programa (DNS y mensaje original), para «Ver cabecera».
+/// `headers`: la cabecera ya obtenida con `get_headers`.
+#[tauri::command]
+pub async fn auth_check(state: St<'_>, account: String, id: String, headers: String) -> Res<crate::authcheck::AuthLocal> {
+    // Solo hace falta el mensaje original si está firmado (para verificar la firma DKIM)
+    let signed = headers.lines().any(|l| l.to_ascii_lowercase().starts_with("dkim-signature:"));
+    let mime = if signed {
+        match state.get(&account).and_then(|rt| rt.backend().map_err(e)) {
+            Ok(b) => tokio::time::timeout(std::time::Duration::from_secs(20), b.mime(&id)).await.ok().and_then(|r| r.ok()),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    crate::authcheck::check_timeout(&format!("{account}\u{1}{id}"), &headers, mime).await
+}
+
 /// Versión instalada de la aplicación.
 #[tauri::command]
 pub fn app_version(app: AppHandle) -> String {
