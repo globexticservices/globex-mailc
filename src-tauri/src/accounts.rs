@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 
 pub const TYPE_EWS: &str = "ews";
 pub const TYPE_GRAPH: &str = "graph";
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_SERVICE: &str = "GlobexMailC";
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_USER: &str = "master-key";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,8 +131,10 @@ impl Store {
 
     // ------------------------------------------------------------------ secretos
     fn master_key(&self) -> Result<[u8; 32]> {
-        let b64 = base64::engine::general_purpose::STANDARD;
+        // Android: no hay llavero; la clave va al archivo de la carpeta privada de la aplicación (abajo)
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
+            let b64 = base64::engine::general_purpose::STANDARD;
             match entry.get_password() {
                 Ok(s) => {
                     if let Ok(v) = b64.decode(s) {

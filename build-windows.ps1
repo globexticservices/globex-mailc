@@ -55,7 +55,8 @@ $ok = $false
 try {
     & (Join-Path $PSScriptRoot 'check-ui.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'La interfaz tiene errores de sintaxis.' }
-    cargo test
+    # En release: comparte lo compilado con la versión final y no llena el disco con target\debug (17 GB)
+    cargo test --release
     if ($LASTEXITCODE -ne 0) { throw 'Las pruebas han fallado.' }
     cargo tauri build
     if ($LASTEXITCODE -ne 0) { throw 'La compilación ha fallado.' }

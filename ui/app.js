@@ -47,7 +47,7 @@ function setupChrome() {
 
   const labels = {
     new: ['newmail', 'Correo nuevo'], delete: ['trash', 'Eliminar'], archive: ['archive', 'Archivar'], move: ['move', 'Mover a'],
-    reply: ['reply', 'Responder'], reply_all: ['replyall', 'Responder a todos'], forward: ['forward', 'Reenviar'],
+    reply: ['reply', 'Responder'], reply_all: ['replyall', 'Responder a todos'], forward: ['forward', 'Reenviar'], toAgenda: ['calendar', 'Crear cita / tarea'],
     toggleRead: ['read', 'Leído / No leído'], flag: ['flag', 'Marcar'], sync: ['sync', 'Enviar y recibir'],
     paneRight: ['layoutright', 'Panel de lectura: derecha'], paneBottom: ['layoutbottom', 'Abajo'], paneOff: ['layoutoff', 'Desactivado'],
     toggleFolders: ['folderpane', 'Panel de carpetas'], togglePreview: ['preview', 'Vista previa del mensaje'],
@@ -810,6 +810,7 @@ function command(cmd) {
     case 'reply': case 'reply_all': case 'forward':
       if (sel.length === 1) compose(cmd, sel[0].id);
       return;
+    case 'toAgenda': return sel.length === 1 && S.cur && mailToAgenda(S.cur.acc, sel[0]);
     case 'toggleRead': return sel.length && setRead(sel, sel.some((m) => !m.is_read));
     case 'flag': return toggleFlag(sel);
     case 'sync': toast('Enviando y recibiendo…'); return invoke('sync_now', { id: null });
@@ -963,6 +964,7 @@ function onListContext(e) {
     '-',
     { icon: 'open', label: 'Abrir en una ventana nueva', action: () => openWindow(items[0].id), disabled: !one },
     { icon: 'file', label: 'Ver cabecera y puntuación de spam', action: () => showHeaders(S.cur.acc, items[0].id, items[0].subject, items[0].folder_id || S.cur.folder), disabled: !one },
+    { icon: 'calendar', label: 'Crear cita / tarea…', action: () => mailToAgenda(S.cur.acc, items[0]), disabled: !one },
     '-',
     { icon: 'rules', label: 'Crear regla…', action: () => createRuleFromMessage(items[0], items) },
     { icon: 'settings', label: 'Administrar reglas…', action: () => showRules(S.cur.acc) },

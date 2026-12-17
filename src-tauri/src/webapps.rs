@@ -291,56 +291,65 @@ pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64,
         }
         return Ok(());
     }
-    let window = app.get_window("main").ok_or("No se encuentra la ventana principal")?;
-    let (nav, newwin, title) = (app.clone(), app.clone(), app.clone());
-    let inside = def.inside;
-    let id = def.id;
-    // Página nueva: el primer contador que muestre es lo que ya había sin leer
-    TRACK.lock().unwrap().entry(id).or_default().unread = None;
-    let (ev_msg, ev_unread) = (format!("{}-message", def.id), format!("{}-unread", def.id));
-    let builder = WebviewBuilder::new(def.id, WebviewUrl::External(def.home.parse().map_err(e)?))
-        .on_navigation(move |u| {
-            if inside(u) {
-                return true;
-            }
-            open_outside(&nav, u);
-            false
-        })
-        .on_new_window(move |u, _| {
-            open_outside(&newwin, &u);
-            NewWindowResponse::Deny
-        })
-        .initialization_script(shim_for(def))
-        .on_document_title_changed(move |_, t| match parse_title(&t) {
-            Some(TitleMsg::Notify(t, b)) => {
-                mark_notified(id);
-                let _ = title.emit(&ev_msg, WebMessage { title: t, body: b });
-            }
-            Some(TitleMsg::Open(u)) => {
-                if let Ok(u) = u.parse::<Url>() {
-                    open_outside(&title, &u);
-                }
-            }
-            None if !t.starts_with(MARK) => {
-                let n = unread_from_title(&t);
-                let _ = title.emit(&ev_unread, n);
-                if unread_rose(id, n) {
-                    fallback_notify(title.clone(), id, n);
-                }
-            }
-            None => {}
-        });
-    // En macOS y Linux el visor es WebKit, cuyo identificador no menciona Safari: WhatsApp Web y
-    // Teams lo tratarían como navegador no compatible. En Windows (WebView2 = Edge) se deja el suyo.
-    #[cfg(not(windows))]
-    let builder = builder.user_agent(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
-    );
-    let w = window.add_child(builder, pos, size).map_err(e)?;
-    if !visible {
-        w.hide().map_err(e)?;
+    // En el móvil no hay vistas dentro de la ventana: WhatsApp y Teams tienen sus propias aplicaciones
+    #[cfg(mobile)]
+    {
+        let _ = (visible, pos, size);
+        return Err("WhatsApp y Teams no están disponibles en el móvil: use sus aplicaciones.".into());
     }
-    Ok(())
+    #[cfg(desktop)]
+    {
+        let window = app.get_window("main").ok_or("No se encuentra la ventana principal")?;
+        let (nav, newwin, title) = (app.clone(), app.clone(), app.clone());
+        let inside = def.inside;
+        let id = def.id;
+        // Página nueva: el primer contador que muestre es lo que ya había sin leer
+        TRACK.lock().unwrap().entry(id).or_default().unread = None;
+        let (ev_msg, ev_unread) = (format!("{}-message", def.id), format!("{}-unread", def.id));
+        let builder = WebviewBuilder::new(def.id, WebviewUrl::External(def.home.parse().map_err(e)?))
+            .on_navigation(move |u| {
+                if inside(u) {
+                    return true;
+                }
+                open_outside(&nav, u);
+                false
+            })
+            .on_new_window(move |u, _| {
+                open_outside(&newwin, &u);
+                NewWindowResponse::Deny
+            })
+            .initialization_script(shim_for(def))
+            .on_document_title_changed(move |_, t| match parse_title(&t) {
+                Some(TitleMsg::Notify(t, b)) => {
+                    mark_notified(id);
+                    let _ = title.emit(&ev_msg, WebMessage { title: t, body: b });
+                }
+                Some(TitleMsg::Open(u)) => {
+                    if let Ok(u) = u.parse::<Url>() {
+                        open_outside(&title, &u);
+                    }
+                }
+                None if !t.starts_with(MARK) => {
+                    let n = unread_from_title(&t);
+                    let _ = title.emit(&ev_unread, n);
+                    if unread_rose(id, n) {
+                        fallback_notify(title.clone(), id, n);
+                    }
+                }
+                None => {}
+            });
+        // En macOS y Linux el visor es WebKit, cuyo identificador no menciona Safari: WhatsApp Web y
+        // Teams lo tratarían como navegador no compatible. En Windows (WebView2 = Edge) se deja el suyo.
+        #[cfg(not(windows))]
+        let builder = builder.user_agent(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+        );
+        let w = window.add_child(builder, pos, size).map_err(e)?;
+        if !visible {
+            w.hide().map_err(e)?;
+        }
+        Ok(())
+    }
 }
 
 #[tauri::command]

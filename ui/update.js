@@ -21,6 +21,14 @@ async function checkForUpdates(manual = false) {
       if (manual) toast(`${gh.note} (instalada ${gh.current}${gh.available ? `, publicada ${gh.available}` : ''})`);
       return gh;
     }
+    // Android: se descarga el APK nuevo con el navegador y Android pregunta si se instala
+    if (IS_MOBILE) {
+      const ok = await dialog('Versión nueva', `<p>Hay una versión nueva de Globex MailC: la ${esc(gh.available)} (tiene la ${esc(gh.current)}).</p>
+        <p class="help">Se descarga el archivo de instalación. Al terminar, tóquelo y confirme «Instalar»: se conservan sus cuentas y su correo.</p>`,
+        [{ label: 'Descargar', primary: true, value: true }, { label: 'Más tarde', value: false }], 420);
+      if (ok) invoke('gh_apply_update').catch((e) => toast(String(e), true));
+      return gh;
+    }
     showUpdating(gh, 'GitHub');
     try {
       await invoke('gh_apply_update');
@@ -30,7 +38,11 @@ async function checkForUpdates(manual = false) {
     }
     return gh;
   }
-  // 2. Carpeta de red (sin Internet o GitHub no disponible)
+  // 2. Carpeta de red (sin Internet o GitHub no disponible). En el móvil no hay carpeta de red.
+  if (IS_MOBILE) {
+    if (manual) toast(ghErr || 'No se pudo consultar GitHub.', true);
+    return null;
+  }
   let info;
   try {
     info = await invoke('check_update', { source: updatePath() });

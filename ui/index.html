@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Globex MailC</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -110,6 +111,7 @@
       <button class="rbtn" data-cmd="reply" data-sel="one" title="Responder (Ctrl+R)"></button>
       <button class="rbtn" data-cmd="reply_all" data-sel="one" title="Responder a todos (Ctrl+Mayús+R)"></button>
       <button class="rbtn" data-cmd="forward" data-sel="one" title="Reenviar (Ctrl+F)"></button>
+      <button class="rbtn" data-cmd="toAgenda" data-sel="one" title="Crear una cita en el calendario o una tarea a partir de este correo, el día y a la hora que elija"></button>
       <div class="sep"></div>
       <button class="rbtn" data-cmd="toggleRead" data-sel="1" title="Marcar como leído (Ctrl+Q) / no leído (Ctrl+U)"></button>
       <button class="rbtn" data-cmd="flag" data-sel="1" title="Marcar para seguimiento (Insert)"></button>
@@ -216,6 +218,7 @@
   <script src="common.js"></script>
   <script src="pim.js"></script>
   <script src="today.js"></script>
+  <script src="agenda.js"></script>
   <script src="habitual.js"></script>
   <script src="schedule.js"></script>
   <script src="rules.js"></script>
@@ -235,5 +238,6 @@
   <script src="game.js"></script>
   <script src="wishes.js"></script>
   <script src="app.js"></script>
+  <script src="mobile.js"></script>
 </body>
 </html>

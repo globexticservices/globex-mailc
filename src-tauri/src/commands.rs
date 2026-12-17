@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State};
+#[cfg(desktop)]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -691,28 +693,34 @@ pub async fn open_compose(app: AppHandle, mode: String, account: String, message
         urlencoding::encode(message.as_deref().unwrap_or("")),
         urlencoding::encode(to.as_deref().unwrap_or(""))
     );
-    let label = format!("compose-{}", uuid::Uuid::new_v4().simple());
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::App(q.into()))
-        .title("Mensaje nuevo - Globex MailC")
-        .inner_size(960.0, 780.0)
-        .min_inner_size(640.0, 480.0)
-        .disable_drag_drop_handler()
-        .build()
-        .map_err(e)?;
-    Ok(())
+    new_window(&app, "compose", q, "Mensaje nuevo - Globex MailC".into(), (960.0, 780.0), Some((640.0, 480.0)))
 }
 
 #[tauri::command]
 pub async fn open_message_window(app: AppHandle, account: String, message: String, subject: String) -> Res<()> {
     let q = format!("view.html?account={}&id={}", urlencoding::encode(&account), urlencoding::encode(&message));
-    let label = format!("view-{}", uuid::Uuid::new_v4().simple());
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::App(q.into()))
-        .title(if subject.is_empty() { "(sin asunto)".to_string() } else { subject })
-        .inner_size(920.0, 780.0)
-        .disable_drag_drop_handler()
-        .build()
-        .map_err(e)?;
+    new_window(&app, "view", q, if subject.is_empty() { "(sin asunto)".to_string() } else { subject }, (920.0, 780.0), None)
+}
+
+/// Ventana nueva del programa (redactar, ver un mensaje).
+#[cfg(desktop)]
+fn new_window(app: &AppHandle, kind: &str, url: String, title: String, size: (f64, f64), min: Option<(f64, f64)>) -> Res<()> {
+    let label = format!("{kind}-{}", uuid::Uuid::new_v4().simple());
+    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .disable_drag_drop_handler();
+    if let Some((w, h)) = min {
+        b = b.min_inner_size(w, h);
+    }
+    b.build().map_err(e)?;
     Ok(())
+}
+
+/// En Android solo hay una ventana: la interfaz abre esas páginas dentro de ella (ui/mobile.js).
+#[cfg(mobile)]
+fn new_window(_app: &AppHandle, _kind: &str, _url: String, _title: String, _size: (f64, f64), _min: Option<(f64, f64)>) -> Res<()> {
+    Err("En el móvil no se abren ventanas nuevas".into())
 }
 
 #[tauri::command]
@@ -728,13 +736,22 @@ pub async fn pick_files(app: AppHandle) -> Vec<String> {
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle, title: String, start: Option<String>) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut d = app.dialog().file().set_title(title);
-    if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
-        d = d.set_directory(s);
+    #[cfg(desktop)]
+    {
+        let mut d = app.dialog().file().set_title(title);
+        if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+            d = d.set_directory(s);
+        }
+        d.pick_folder(move |p| {
+            let _ = tx.send(p.map(|p| p.to_string()));
+        });
     }
-    d.pick_folder(move |p| {
-        let _ = tx.send(p.map(|p| p.to_string()));
-    });
+    // Android no deja elegir carpetas así (y las de red no existen en el móvil)
+    #[cfg(mobile)]
+    {
+        let _ = (&app, title, start);
+        drop(tx);
+    }
     rx.await.ok().flatten()
 }
 

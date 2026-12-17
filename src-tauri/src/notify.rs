@@ -51,6 +51,12 @@ pub fn emit_new_mail(app: &AppHandle, account: &str, items: &[FullMessage]) {
 }
 
 /// Trae al frente la ventana principal (restaurada si estaba minimizada u oculta).
+#[cfg(mobile)]
+#[allow(dead_code)]
+pub fn focus_main(_app: &AppHandle) {}
+
+/// Trae al frente la ventana principal (restaurada si estaba minimizada u oculta).
+#[cfg(desktop)]
 pub fn focus_main(app: &AppHandle) {
     use tauri::Manager;
     if let Some(w) = app.get_webview_window("main") {

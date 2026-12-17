@@ -21,7 +21,7 @@ on:
       sistema:
         description: "Sistema a compilar"
         type: choice
-        options: [todos, Windows, macOS, Linux]
+        options: [todos, Windows, macOS, Linux, Android]
         default: todos
 
 permissions:
@@ -33,6 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
+      desktop: ${{ steps.m.outputs.desktop }}
+      android: ${{ steps.m.outputs.android }}
     steps:
       - id: m
         shell: bash
@@ -45,9 +47,12 @@ jobs:
           want="${{ inputs.sistema }}"
           if [ -z "$want" ] || [ "$want" = "todos" ]; then sel="$all"; else sel=$(echo "$all" | jq -c --arg n "$want" '[.[] | select(.name == $n)]'); fi
           echo "matrix=$(echo "$sel" | jq -c '{include: .}')" >> "$GITHUB_OUTPUT"
+          if [ "$(echo "$sel" | jq length)" -gt 0 ]; then echo "desktop=true" >> "$GITHUB_OUTPUT"; else echo "desktop=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -z "$want" ] || [ "$want" = "todos" ] || [ "$want" = "Android" ]; then echo "android=true" >> "$GITHUB_OUTPUT"; else echo "android=false" >> "$GITHUB_OUTPUT"; fi
 
   build:
     needs: plan
+    if: needs.plan.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -101,3 +106,118 @@ jobs:
           prerelease: false
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
+
+  # ------------------------------------------------------------------ Android
+  # APK firmado (arm64 para móviles, x86_64 para el emulador y Chromebooks) con nombre fijo, para que
+  # la app del móvil siempre encuentre la última en .../releases/latest/download/Globex.MailC_android.apk
+  android:
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    name: Android
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.etiqueta || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.etiqueta || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: android
+
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Compilar el APK
+        working-directory: src-tauri
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo tauri android init --ci
+          cargo tauri icon icons/icon.png
+          cargo tauri android build --apk --ci --target aarch64 --target x86_64
+
+      - name: Firmar el APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -n1)
+          echo "APK: $apk"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+          echo "$KS_B64" | base64 -d > ks.jks
+          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
+          "$bt/apksigner" sign --ks ks.jks --ks-pass env:KS_PASS --key-pass env:KS_PASS --out Globex.MailC_android.apk aligned.apk
+          "$bt/apksigner" verify --print-certs Globex.MailC_android.apk | head -n3
+          rm -f ks.jks aligned.apk
+          ls -la Globex.MailC_android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: Globex.MailC_android.apk
+
+      # Solo con una etiqueta de versión (v…); una prueba lanzada sobre una rama deja el APK como artefacto
+      - name: Subir a la versión
+        if: startsWith(env.TAG, 'v')
+        run: |
+          # La versión (Release) la crean los trabajos del ordenador; se espera a que exista (hasta 1 h)
+          for i in $(seq 1 120); do gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 30; done
+          gh release upload "$TAG" Globex.MailC_android.apk --clobber -R "$GITHUB_REPOSITORY"
+
+  # Prueba en el emulador: un móvil normal y un plegable (cerrado y abierto); capturas como artefactos
+  android-test:
+    needs: android
+    name: Android (emulador ${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [pixel_6, pixel_fold]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          script: |
+            adb install -r Globex.MailC_android.apk
+            adb shell monkey -p es.globex.mailc -c android.intent.category.LAUNCHER 1
+            sleep 25
+            adb exec-out screencap -p > ${{ matrix.profile }}-1.png
+            adb emu fold || true
+            sleep 8
+            adb exec-out screencap -p > ${{ matrix.profile }}-2.png
+            adb emu unfold || true
+            sleep 8
+            adb exec-out screencap -p > ${{ matrix.profile }}-3.png
+            adb logcat -d > logcat.txt || true
+            pidof_out=$(adb shell pidof es.globex.mailc || true); echo "pid: $pidof_out"
+            grep -iE "FATAL|panicked|globex" logcat.txt | tail -n 60 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-${{ matrix.profile }}
+          path: |
+            *.png
+            logcat.txt

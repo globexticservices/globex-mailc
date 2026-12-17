@@ -677,7 +677,7 @@ svg.i.fill { fill: currentColor; stroke: none; }
 
 /* Cinta de Inicio en ventanas estrechas: las acciones con icono conocido se quedan solo con el icono (tienen descripción emergente) */
 @media (max-width: 1560px) {
-  .row[data-row="home"] .rbtn:is([data-cmd="reply_all"], [data-cmd="forward"], [data-cmd="toggleRead"], [data-cmd="flag"], [data-cmd="move"]) span { display: none; }
+  .row[data-row="home"] .rbtn:is([data-cmd="reply_all"], [data-cmd="forward"], [data-cmd="toAgenda"], [data-cmd="toggleRead"], [data-cmd="flag"], [data-cmd="move"]) span { display: none; }
 }
 @media (max-width: 1200px) {
   .row[data-row="home"] .rbtn:is([data-cmd="reply"], [data-cmd="archive"], [data-cmd="delete"]) span { display: none; }
@@ -1107,6 +1107,8 @@ button.link:hover { text-decoration: underline; }
 
 /* Imágenes del editor: marco para cambiar el tamaño */
 #editor img { max-width: 100%; }
+.suggest.mention-box { position: fixed; right: auto; width: 320px; max-height: 300px; }
+#editor a.mention { color: var(--brand) !important; cursor: default; }
 #editor img.img-on { outline: 2px solid var(--brand); }
 .img-box { position: fixed; pointer-events: none; z-index: 50; }
 .img-h { position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid var(--brand); border-radius: 2px; pointer-events: auto; }
@@ -1147,3 +1149,96 @@ body.img-resizing, body.img-resizing * { cursor: nwse-resize !important; user-se
 .wl-ok svg { width: 13px; height: 13px; }
 .wl-pend { color: #b06a00; font-weight: 600; }
 .wl-text { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+/* ================================================================ Android (mobile.js)
+   html.mobile + .narrow (< 700 px: móvil normal y pantalla exterior del plegable) o .wide (pantalla
+   interior del plegable abierto). Se recalcula en vivo al plegar o desplegar. */
+.m-only { display: none !important; }
+html.mobile, html.mobile body { height: var(--app-h, 100%); }
+html.mobile body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  user-select: text; -webkit-user-select: text; -webkit-tap-highlight-color: transparent;
+}
+html.mobile #hdrSettings, html.mobile #mMenu { display: inline-flex !important; }
+html.mobile .hbtn, html.mobile .railbtn { width: 42px; height: 42px; }
+html.mobile #header { gap: 4px; padding: 0 6px; }
+html.mobile #header .brand { width: auto; }
+html.mobile #scope { display: none; }
+html.mobile #status { display: none; }
+html.mobile .splitter, html.mobile .splitter-gap { display: none !important; }
+html.mobile #railWa, html.mobile #railTeams, html.mobile #railAdd, html.mobile #rail .spacer { display: none !important; }
+html.mobile [data-tab="wahome"], html.mobile [data-tab="teamshome"], html.mobile [data-tab="view"],
+html.mobile [data-cmd="notifyWa"], html.mobile [data-cmd="notifyTeams"] { display: none !important; }
+/* Cinta: una sola fila que se desliza con el dedo, solo iconos */
+html.mobile .ribbon { padding: 2px 4px 4px; }
+html.mobile .ribbon .tabs { overflow-x: auto; scrollbar-width: none; }
+html.mobile .ribbon .tab { padding: 8px 12px; white-space: nowrap; }
+html.mobile .ribbon .row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: 46px; }
+html.mobile .ribbon .row .rbtn span { display: none; }
+html.mobile .ribbon .row .rbtn.primary span { display: inline; }
+html.mobile .rbtn { padding: 8px 10px; }
+html.mobile .rbtn svg.i { width: 20px; height: 20px; }
+/* Correos y carpetas más altos para el dedo */
+html.mobile .msg { padding-top: 10px; padding-bottom: 10px; }
+html.mobile .f-item { height: 40px; }
+/* Carpetas: panel que se desliza desde la izquierda (botón ☰) */
+html.mobile #body > #folders {
+  position: fixed; z-index: 70; top: 0; bottom: 0; left: 0; width: min(320px, 85vw) !important; display: block !important;
+  border-radius: 0; padding-top: calc(10px + env(safe-area-inset-top)); transform: translateX(-105%); transition: transform .2s ease;
+  box-shadow: 0 0 24px rgba(0,0,0,.25);
+}
+html.mobile body.m-drawer #body > #folders { transform: none; }
+#mScrim { display: none; }
+html.mobile body.m-drawer #mScrim { display: block; position: fixed; inset: 0; z-index: 69; background: rgba(0,0,0,.35); }
+/* Diálogos a lo ancho de la pantalla */
+html.mobile .dialog { width: auto !important; max-width: calc(100vw - 16px); max-height: calc(var(--app-h, 100vh) - 16px); overflow: auto; }
+html.mobile .dbody { max-height: none; }
+html.mobile .dfoot { flex-wrap: wrap; }
+html.mobile .dfoot .btn { min-height: 40px; }
+
+/* ---- pantalla ancha (plegable abierto): lista y correo lado a lado */
+html.mobile.wide #body { padding-right: 6px; }
+html.mobile.wide #list { width: 42% !important; min-width: 300px; }
+html.mobile.wide #content { gap: 6px; }
+
+/* ---- pantalla estrecha: una columna */
+html.mobile.narrow #header .brand span { display: none; }
+html.mobile.narrow #body { padding: 0; flex-direction: column; }
+html.mobile.narrow #content, html.mobile.narrow #pim, html.mobile.narrow #waPane { flex: 1; min-height: 0; }
+html.mobile.narrow #list { width: 100% !important; flex: 1; border-radius: 0; border-left: none; border-right: none; }
+html.mobile.narrow #reading { display: none; }
+html.mobile.narrow body.m-read #list { display: none; }
+html.mobile.narrow body.m-read #reading { display: flex; border-radius: 0; border: none; }
+html.mobile.narrow body.m-read .m-readbar { display: flex !important; }
+html.mobile.narrow body:not(.m-read) .ribbon .row[data-row="home"] [data-sel] { display: none; }
+.m-readbar { align-items: center; gap: 6px; padding: 2px 6px; background: var(--pane); border-bottom: 1px solid var(--border); flex: none; font-weight: 600; }
+.m-readbar .hbtn { color: var(--brand); }
+html.mobile.narrow #content { flex-direction: column; }
+/* Módulos en una barra abajo */
+html.mobile.narrow #rail {
+  order: 9; width: auto; height: 56px; flex-direction: row; justify-content: space-around; border-right: none;
+  border-top: 1px solid var(--border); margin: 0; padding: 0 4px; background: var(--pane);
+}
+html.mobile.narrow #pim { flex-direction: column; }
+html.mobile.narrow #pimSide { max-height: 34%; }
+/* Redactar: campos y cinta compactos */
+html.mobile.narrow .c-row .lbl { width: 58px; }
+html.mobile.narrow #editor { padding: 12px; }
+html.mobile.narrow .c-orig { max-height: 40%; }html.mobile .ribbon .row .sep { display: none; }
+html.mobile #railSettings { display: none !important; }
+html.mobile.wide #list { width: 46% !important; min-width: 320px; }
+html.mobile .list-head .title { min-width: 70px; }
+/* Correo abierto en pantalla estrecha: fecha y acciones debajo del remitente */
+html.mobile.narrow .r-head { flex-wrap: wrap; }
+html.mobile.narrow .r-info { flex: 1 1 calc(100% - 70px); min-width: 0; }
+html.mobile.narrow .r-right { flex: 1 1 100%; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; margin-top: 4px; }
+html.mobile.narrow .r-from span { display: block; }html.mobile .list-head .pivot { white-space: nowrap; }
+html.mobile.narrow .ev-form .ef-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+html.mobile.narrow .ev-form .ef-row > label { width: auto; }
+/* Hoy: en pantalla estrecha las columnas van una debajo de otra; en la ancha, más estrechas */
+html.mobile .td-hero { flex-wrap: wrap; gap: 8px; }
+html.mobile.wide .td-grid { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.3fr) minmax(220px, 1fr); }
+html.mobile.narrow .td-grid { grid-template-columns: 1fr; grid-auto-rows: minmax(340px, auto); overflow-y: auto; }
+html.mobile.narrow .td-stats { width: 100%; }
+html.mobile.narrow .td-stat { flex: 1; }
+/* Calendario en pantalla estrecha: sin el minicalendario lateral (se navega con ‹ › y Hoy) */
+html.mobile.narrow #body.mod-calendar #pimSide { display: none; }

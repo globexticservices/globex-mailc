@@ -42,6 +42,7 @@ function setupToolbar() {
   $('#subject').addEventListener('input', () => win.setTitle(($('#subject').value || 'Mensaje nuevo') + ' - Globex MailC').catch(() => {}));
   ['to', 'cc', 'bcc'].forEach(setupAutocomplete);
   editor.addEventListener('contextmenu', editorContextMenu);
+  setupMentions(editor, $('#to'));
   setupWriting();
   setupImageResize();
   editor.addEventListener('paste', (e) => {
@@ -229,7 +230,7 @@ async function send(joke) {
   $('#statusRight').innerHTML = `<span class="spin">${icon('sync')}</span><span>Enviando…</span>`;
   try {
     await invoke('send_message', { account: from, message });
-    win.close();
+    closeWindow();
   } catch (e) {
     C.sending = false;
     document.body.style.opacity = '';
@@ -241,7 +242,7 @@ async function send(joke) {
 async function discard() {
   const dirty = editor.innerText.trim() || $('#subject').value.trim() || C.attachments.length;
   if (dirty && !(await confirmDialog('Descartar', '¿Descartar este mensaje?', 'Descartar'))) return;
-  win.close();
+  closeWindow();
 }
 
 document.addEventListener('keydown', (e) => {

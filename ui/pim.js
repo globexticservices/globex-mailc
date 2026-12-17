@@ -685,13 +685,16 @@ function reminderLabel(m) {
 }
 const SHOW_AS = [['free', 'Disponible'], ['elsewhere', 'Trabajando en otro lugar'], ['tentative', 'Provisional'], ['busy', 'Ocupado'], ['oof', 'Fuera de la oficina']];
 
-/** Editor de eventos y reuniones. ev: evento existente (con detalles) o null; def: {start, end, allDay}. */
+/**
+ * Editor de eventos y reuniones. ev: evento existente (con detalles) o null;
+ * def: {start, end, allDay, subject, body_html, acc} (los tres últimos, p. ej., al crear la cita desde un correo).
+ */
 function editEvent(ev, def = {}) {
   const cals = allCalendars().filter((c) => S.accounts.find((a) => a.id === c.acc));
   if (!cals.length) return toast('No hay calendarios: agregue una cuenta o espere a que termine la sincronización.', true);
   const organizer = !ev || ev.my_response === 'organizer' || !ev.is_meeting;
   const pick = cals.find((c) => ev && c.acc === ev._acc && c.f.id === ev.calendar_id)
-    || cals.find((c) => c.acc === S.cur?.acc && c.f.is_default) || cals.find((c) => c.f.is_default) || cals[0];
+    || cals.find((c) => c.acc === (def.acc || S.cur?.acc) && c.f.is_default) || cals.find((c) => c.f.is_default) || cals[0];
   let start = ev ? tsDate(ev.start) : def.start;
   let end = ev ? tsDate(ev.end) : def.end;
   const allDay = ev ? ev.all_day : !!def.allDay;
@@ -705,7 +708,7 @@ function editEvent(ev, def = {}) {
   }).join('');
   const body = `<div class="ev-form">
     <div class="ef-row"><label>Calendario</label><select id="eCal" ${ev ? 'disabled' : ''}>${groups}</select></div>
-    <div class="ef-row"><label>Título</label><input type="text" id="eSubj" value="${esc(ev?.subject || '')}" placeholder="Agregar un título" ${organizer ? '' : 'disabled'}></div>
+    <div class="ef-row"><label>Título</label><input type="text" id="eSubj" value="${esc(ev?.subject || def.subject || '')}" placeholder="Agregar un título" ${organizer ? '' : 'disabled'}></div>
     <div class="ef-row ac"><label>Obligatorios</label><input type="text" id="eReq" value="${esc(toList('required'))}" placeholder="Invitar a asistentes (opcional)" ${organizer ? '' : 'disabled'} autocomplete="off"></div>
     <div class="ef-row ac"><label>Opcionales</label><input type="text" id="eOpt" value="${esc(toList('optional'))}" ${organizer ? '' : 'disabled'} autocomplete="off"></div>
     <div class="ef-row"><label>Inicio</label><div class="ef-time">
@@ -776,7 +779,7 @@ function editEvent(ev, def = {}) {
     { label: 'Cancelar', value: false },
   ], 680);
   const ov = $$('.overlay').pop();
-  $('#eBody', ov).innerHTML = sanitizeHtml(ev?.body_html || '');
+  $('#eBody', ov).innerHTML = sanitizeHtml(ev?.body_html || def.body_html || '');
   attachAutocomplete($('#eReq', ov), $('#eReq', ov).parentNode);
   attachAutocomplete($('#eOpt', ov), $('#eOpt', ov).parentNode);
   const saveBtn = $('.btn.primary', ov);

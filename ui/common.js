@@ -1,6 +1,28 @@
 // Utilidades compartidas por todas las ventanas de Globex MailC.
 const TAURI = window.__TAURI__;
-const invoke = (cmd, args) => TAURI.core.invoke(cmd, args);
+/** Android (o una prueba con ?movil=1): una sola ventana, con diseño para pantalla táctil (mobile.js). */
+const IS_MOBILE = /Android|iPhone|iPad/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('movil');
+if (IS_MOBILE) document.documentElement.classList.add('mobile');
+const invoke = (cmd, args) => {
+  // En el móvil no hay ventanas nuevas: redactar y ver un mensaje se abren en la misma, y «atrás» vuelve
+  if (IS_MOBILE && cmd === 'open_compose') return mobileGo('compose.html', { mode: args.mode, account: args.account, id: args.message || '', to: args.to || '' });
+  if (IS_MOBILE && cmd === 'open_message_window') return mobileGo('view.html', { account: args.account, id: args.message });
+  return TAURI.core.invoke(cmd, args);
+};
+function mobileGo(page, params) {
+  const q = new URLSearchParams(params);
+  if (new URLSearchParams(location.search).has('movil')) q.set('movil', '1');
+  location.href = `${page}?${q}`;
+  return Promise.resolve();
+}
+/** Cerrar esta ventana (redactar, ver mensaje). En el móvil, volver a la pantalla anterior. */
+function closeWindow() {
+  if (IS_MOBILE) {
+    if (history.length > 1) history.back(); else location.replace('index.html');
+    return Promise.resolve();
+  }
+  return TAURI.window.getCurrentWindow().close();
+}
 const listen = (ev, cb) => TAURI.event.listen(ev, cb);
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -765,7 +787,7 @@ function headerSummary(list) {
 
 /** Tras mover o eliminar desde «Ver cabecera»: se quita de la lista o se cierra su ventana. */
 function afterSpamAction(account, id, kind) {
-  if (location.pathname.endsWith('view.html')) { TAURI.window.getCurrentWindow().close().catch(() => {}); return; }
+  if (location.pathname.endsWith('view.html')) { closeWindow().catch(() => {}); return; }
   if (typeof removeFromList === 'function' && S.cur?.acc === account) {
     const it = S.items.find((m) => m.id === id);
     if (it && kind !== 'block') removeFromList([it]);

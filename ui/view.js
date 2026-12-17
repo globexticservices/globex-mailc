@@ -16,7 +16,7 @@
       onRespond: (r) => respondMeeting(account, msg, r),
       onAction: async (a) => {
         try {
-          if (a === 'delete') { await invoke('delete_messages', { account, ids: [id], folder: msg.folder_id }); win.close(); }
+          if (a === 'delete') { await invoke('delete_messages', { account, ids: [id], folder: msg.folder_id }); closeWindow(); }
           if (a === 'unread') { await invoke('set_read', { account, ids: [id], read: false }); toast('Marcado como no leído.'); }
           if (a === 'flag') { msg.flagged = !msg.flagged; await invoke('set_flag', { account, ids: [id], flagged: msg.flagged }); render(); }
           if (a === 'move') toast('Use «Mover a» en la ventana principal.');
@@ -29,6 +29,6 @@
     el.innerHTML = `<div class="empty">${icon('warning')}<div class="big">No se pudo abrir el mensaje</div><div>${esc(String(e))}</div></div>`;
   }
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') win.close();
+    if (e.key === 'Escape') closeWindow();
   });
 })();
