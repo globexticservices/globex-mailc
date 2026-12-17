@@ -11,6 +11,15 @@ Peticiones guardadas sin implementar. Se hacen todas juntas cuando se pida sacar
 - Sin consultas a internet: es lo que ya comprobó el Exchange al recibirlo.
 - Ya existe una versión básica (`headerSummary` en `ui/common.js`): tres etiquetas SPF/DKIM/DMARC con el valor en bruto, y solo si hay `Authentication-Results`. Hay que mejorarla: marca clara de cumple o no cumple, leer también ARC y `Received-SPF`, mostrar el dominio y el motivo, y que se vea también cuando no hay datos.
 
+## 2. Botón «Buscar en el servidor» junto al ámbito de búsqueda (2026-12-17)
+
+> «quiero que en las buisquedas haya un boton para buscar en el servidor, ya que sin tocar nada busca en la cache, quiero a la izquierda del buzon carpeta actual o todo el buzon, haya otro boton que diga buscar en el servidor»
+
+- En la cabecera, a la izquierda del desplegable «Carpeta actual / Todo el buzón» (`#scope` en `ui/index.html`), un botón «Buscar en el servidor».
+- Lanza en el servidor la búsqueda escrita en el cuadro (`runSearch(true)` → `search_server`), con el ámbito elegido.
+- Hoy ya existe, pero escondido: un enlace al final de los resultados («¿No encuentra lo que busca? Buscar en el servidor», `ui/app.js`). El botón lo hace visible siempre.
+- Desactivado o con aviso si el cuadro está vacío. Mientras busca, el icono gira. En el móvil, solo con icono.
+
 ## Al sacar cada versión (forma de trabajar, 2026-12-17)
 
 > «quiero que la lista de deseos ahora se guarde en github tambien, y que cuando saquemos version, la verifiques y me digas qué cosas incluimos y cuales descartamos»

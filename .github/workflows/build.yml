@@ -177,9 +177,20 @@ jobs:
       - name: Subir a la versión
         if: startsWith(env.TAG, 'v')
         run: |
-          # La versión (Release) la crean los trabajos del ordenador; se espera a que exista (hasta 1 h)
-          for i in $(seq 1 120); do gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 30; done
-          gh release upload "$TAG" Globex.MailC_android.apk --clobber -R "$GITHUB_REPOSITORY"
+          # Android sube su APK en cuanto lo tiene: si la versión (Release) aún no existe, la crea él
+          # (los trabajos del ordenador suben después a la misma). Si justo la está creando otro
+          # trabajo, «create» falla y se sube igualmente a la que ya hay.
+          R="$GITHUB_REPOSITORY"
+          if ! gh release view "$TAG" -R "$R" >/dev/null 2>&1; then
+            printf '%s\n' "Descargas:" \
+              "- **Windows**: \`Globex.MailC_…_x64-setup.exe\`" \
+              "- **macOS** (Apple Silicon e Intel): \`Globex.MailC_…_universal.dmg\`. Si macOS dice que está dañada o que no se puede abrir, en Terminal: \`xattr -cr \"/Applications/Globex MailC.app\"\`" \
+              "- **Linux**: \`.AppImage\` (se actualiza sola), \`.deb\` (Debian/Ubuntu) o \`.rpm\` (Fedora)" \
+              "- **Android** (móviles y plegables): \`Globex.MailC_android.apk\`" \
+              "" "Novedades: ver CHANGELOG.md." > notas.md
+            gh release create "$TAG" -R "$R" --title "Globex MailC $TAG" --notes-file notas.md || true
+          fi
+          for i in $(seq 1 10); do gh release upload "$TAG" Globex.MailC_android.apk --clobber -R "$R" && break; sleep 15; done
 
   # Prueba en el emulador: un móvil normal y un plegable (cerrado y abierto); capturas como artefactos
   android-test:
