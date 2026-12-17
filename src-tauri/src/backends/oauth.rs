@@ -191,3 +191,11 @@ pub async fn interactive(
     )
     .await
 }
+
+/// Id. de la aplicación «Globex MailC» registrada en Microsoft Entra ID (multiinquilino, cliente público),
+/// para que las cuentas de Microsoft 365 se conecten sin que nadie tenga que registrar nada. Lo escribe
+/// una sola vez `registrar-microsoft365.ps1` en `src-tauri/microsoft365-client-id.txt`. Vacío: cada
+/// cuenta tiene que indicar el suyo, como antes.
+pub fn builtin_client_id() -> &'static str {
+    include_str!("../../microsoft365-client-id.txt").trim()
+}

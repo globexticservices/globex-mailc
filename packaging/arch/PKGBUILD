@@ -1,0 +1,26 @@
+# Paquete de Globex MailC para Arch Linux y derivadas (CachyOS, EndeavourOS, Manjaro…).
+#
+# Lo genera GitHub en cada versión (trabajo «Arch / CachyOS» de .github/workflows/build.yml), a partir
+# del programa ya compilado en Arch: MAILC_BIN apunta al ejecutable y MAILC_VERSION a la versión.
+# Se instala con:  sudo pacman -U Globex.MailC_arch.pkg.tar.zst
+pkgname=globex-mailc
+pkgver=${MAILC_VERSION:-0.0.0}
+pkgrel=1
+pkgdesc="Cliente de correo para Microsoft Exchange Server y Exchange Online"
+arch=('x86_64')
+url="https://github.com/globexticservices/globex-mailc"
+license=('custom')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'dbus' 'hicolor-icon-theme')
+optdepends=('gnome-keyring: guardar la clave de las contraseñas en el llavero del escritorio'
+            'kwallet: lo mismo en KDE Plasma')
+options=('!strip' '!debug')
+
+package() {
+  local icons="$startdir/../../src-tauri/icons"
+  install -Dm755 "${MAILC_BIN:?Falta MAILC_BIN}" "$pkgdir/usr/bin/globex-mailc"
+  install -Dm644 "$startdir/globex-mailc.desktop" "$pkgdir/usr/share/applications/globex-mailc.desktop"
+  install -Dm644 "$icons/32x32.png" "$pkgdir/usr/share/icons/hicolor/32x32/apps/globex-mailc.png"
+  install -Dm644 "$icons/64x64.png" "$pkgdir/usr/share/icons/hicolor/64x64/apps/globex-mailc.png"
+  install -Dm644 "$icons/128x128.png" "$pkgdir/usr/share/icons/hicolor/128x128/apps/globex-mailc.png"
+  install -Dm644 "$icons/128x128@2x.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/globex-mailc.png"
+}

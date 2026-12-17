@@ -125,7 +125,15 @@ function setupChrome() {
   $('#searchFilters').addEventListener('click', showSearchFilters);
   $('#list .list-head').insertAdjacentHTML('afterend', '<div id="searchChips" class="s-chips hidden"></div>');
   $('#searchChips').addEventListener('click', onChipClick);
-  $('#scope').addEventListener('change', () => S.search && runSearch(false));
+  $('#scope').addEventListener('change', () => S.search && runSearch(S.search.server));
+  // «Buscar en el servidor»: sin tocarlo, se busca en lo guardado en el equipo; esto pregunta al Exchange
+  $('#searchServer .ss-i').innerHTML = icon('cloud');
+  $('#searchServer').addEventListener('click', () => {
+    if (PM.mod !== 'mail') return toast('La búsqueda en el servidor es para el correo.');
+    if (!input.value.trim() && !filtersActive()) { input.focus(); return toast('Escriba primero qué quiere buscar.'); }
+    clearTimeout(st);
+    runSearch(true);
+  });
 
   // Lista de mensajes
   const list = $('#messages');
@@ -671,6 +679,7 @@ async function runSearch(server, keepSel = false) {
   if (!keepSel) { S.selected.clear(); renderEmptyReading(); }
   $('#listTitle').textContent = server ? `Resultados en el servidor` : `Resultados de la búsqueda`;
   $('#listLoading').classList.remove('hidden');
+  $('#searchServer').classList.toggle('busy', !!server);
   renderFilterChips();
   try {
     const items = server
@@ -684,6 +693,7 @@ async function runSearch(server, keepSel = false) {
     S.items = [];
     toast(String(e), true);
   } finally {
+    if (token === S.listToken) $('#searchServer').classList.remove('busy');
     $('#listLoading').classList.add('hidden');
   }
   renderList();
@@ -1006,20 +1016,26 @@ function cacheOptions(selected) {
   return CACHE_STEPS.map((m) => `<option value="${m}" ${m === selected ? 'selected' : ''}>${monthsLabel(m)}</option>`).join('');
 }
 
-function showAddAccount() {
+async function showAddAccount() {
   let kind = 'graph';
+  // Con el registro propio de «Globex MailC» en Entra ID basta con el correo: el Id. pasa a opcional
+  const builtin = await invoke('graph_builtin_client').catch(() => false);
+  const clientField = `<div class="field"><label>Id. de aplicación (cliente) de Entra ID${builtin ? ' (opcional)' : ''}</label><input type="text" id="aClient" placeholder="${builtin ? 'Vacío = el de Globex MailC' : '00000000-0000-0000-0000-000000000000'}"></div>
+      <div class="field"><label>Inquilino (tenant)</label><input type="text" id="aTenant" value="organizations">
+        <span class="hint">«organizations», su dominio (empresa.onmicrosoft.com) o el Id. del inquilino.</span></div>`;
   const body = `
     <div class="seg"><button data-kind="graph" class="active">Exchange Online / Microsoft 365</button><button data-kind="ews">Exchange Server (on-premise)</button></div>
     <div class="field"><label>Correo electrónico</label><input type="email" id="aEmail" placeholder="usuario@globex.es"></div>
     <div class="field"><label>Nombre para mostrar (opcional)</label><input type="text" id="aName"></div>
     <div id="kGraph">
-      <div class="field"><label>Id. de aplicación (cliente) de Entra ID</label><input type="text" id="aClient" placeholder="00000000-0000-0000-0000-000000000000"></div>
-      <div class="field"><label>Inquilino (tenant)</label><input type="text" id="aTenant" value="organizations">
-        <span class="hint">«organizations», su dominio (empresa.onmicrosoft.com) o el Id. del inquilino.</span></div>
+      ${builtin ? `<div class="help">Al conectar se abrirá el navegador para iniciar sesión con su cuenta de Microsoft 365 (admite MFA) y aceptar los permisos de Globex MailC.
+        En algunas empresas el administrador de Microsoft 365 tiene que aprobar la aplicación la primera vez.</div>
+        <details class="adv"><summary>Opciones avanzadas</summary>${clientField}</details>`
+      : `${clientField}
       <div class="help">Al conectar se abrirá el navegador para iniciar sesión (admite MFA). Requiere un registro de aplicación con
         URI de redirección <code>http://localhost</code> (cliente público) y permisos delegados <code>Mail.ReadWrite</code>,
         <code>Mail.Send</code>, <code>User.Read</code>, <code>Calendars.ReadWrite</code>, <code>Contacts.ReadWrite</code>,
-        <code>Tasks.ReadWrite</code>, <code>MailboxSettings.ReadWrite</code> (reglas) y <code>offline_access</code>.</div>
+        <code>Tasks.ReadWrite</code>, <code>MailboxSettings.ReadWrite</code> (reglas) y <code>offline_access</code>.</div>`}
     </div>
     <div id="kEws" class="hidden">
       <div class="field"><label>Usuario</label><input type="text" id="aUser" placeholder="DOMINIO\\usuario  o  usuario@dominio"></div>
@@ -1043,7 +1059,7 @@ function showAddAccount() {
           authType: $('#aAuth', ov).value, verifySsl: $('#aVerify', ov).checked, rememberPassword: $('#aRemember', ov).checked,
           cacheMonths: +$('#aMonths', ov).value,
         };
-        if (!input.email || (kind === 'graph' && !input.clientId) || (kind === 'ews' && !input.password)) {
+        if (!input.email || (kind === 'graph' && !input.clientId && !builtin) || (kind === 'ews' && !input.password)) {
           $('#aErr', ov).textContent = 'Complete el correo y ' + (kind === 'graph' ? 'el Id. de aplicación.' : 'la contraseña.');
           return;
         }

@@ -247,12 +247,68 @@ pub struct GhInfo {
     pub available: Option<String>,
     pub update: bool,
     pub note: String,
+    /// Instalaciones que no se actualizan solas (Android, paquete de Arch): enlace de descarga de la nueva
+    pub download: Option<String>,
+}
+
+/// Versiones publicadas en GitHub (el mismo `latest.json` del actualizador).
+const GH_LATEST_JSON: &str = "https://github.com/globexticservices/globex-mailc/releases/latest/download/latest.json";
+/// APK de la última versión (nombre fijo para que este enlace no cambie).
+pub const GH_ANDROID_APK: &str = "https://github.com/globexticservices/globex-mailc/releases/latest/download/Globex.MailC_android.apk";
+/// Paquete de Arch / CachyOS de la última versión (nombre fijo).
+pub const GH_ARCH_PKG: &str = "https://github.com/globexticservices/globex-mailc/releases/latest/download/Globex.MailC_arch.pkg.tar.zst";
+
+/// Si esta instalación se actualiza a mano, el enlace de la descarga. El paquete de Arch se compila con
+/// `MAILC_PAQUETE=arch`: lo instala pacman en /usr y el actualizador de Tauri no puede reemplazarlo.
+fn manual_download() -> Option<&'static str> {
+    if cfg!(mobile) {
+        Some(GH_ANDROID_APK)
+    } else if option_env!("MAILC_PAQUETE") == Some("arch") {
+        Some(GH_ARCH_PKG)
+    } else {
+        None
+    }
+}
+
+/// Compara con `latest.json` sin el actualizador de Tauri (para las instalaciones que se actualizan a mano).
+async fn gh_check_manual(app: &AppHandle, url: &str) -> Res<GhInfo> {
+    let current = app.package_info().version.to_string();
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
+    let v: serde_json::Value = client
+        .get(GH_LATEST_JSON)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("No se pudo consultar GitHub: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("Respuesta de GitHub no válida: {e}"))?;
+    let latest = v["version"].as_str().unwrap_or("").trim_start_matches('v').to_string();
+    let newer = match (parse_version(&latest), parse_version(&current)) {
+        (Some(a), Some(b)) => a > b,
+        _ => false,
+    };
+    Ok(if newer {
+        GhInfo { current, available: Some(latest), update: true, note: String::new(), download: Some(url.into()) }
+    } else {
+        GhInfo { current, available: None, update: false, note: "Tiene la última versión publicada en GitHub.".into(), download: None }
+    })
+}
+
+/// Abre en el navegador la descarga de la versión nueva (Android pregunta si se instala; en Arch se
+/// instala con pacman).
+async fn gh_open_download(app: &AppHandle, url: &str) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("No se pudo abrir la descarga: {e}"))
 }
 
 #[cfg(desktop)]
 /// Mira en GitHub si hay una versión más nueva.
 #[tauri::command]
 pub async fn gh_check_update(app: AppHandle) -> Res<GhInfo> {
+    if let Some(url) = manual_download() {
+        return gh_check_manual(&app, url).await;
+    }
     use tauri_plugin_updater::UpdaterExt;
     let current = app.package_info().version.to_string();
     let updater = app.updater().map_err(|e| e.to_string())?;
@@ -261,14 +317,15 @@ pub async fn gh_check_update(app: AppHandle) -> Res<GhInfo> {
         .map_err(|_| "GitHub no responde.".to_string())?
         .map_err(|e| format!("No se pudo consultar GitHub: {e}"))?;
     Ok(match found {
-        Some(u) if is_installed() => GhInfo { current, available: Some(u.version.clone()), update: true, note: String::new() },
+        Some(u) if is_installed() => GhInfo { current, available: Some(u.version.clone()), update: true, note: String::new(), download: None },
         Some(u) => GhInfo {
             current,
             available: Some(u.version.clone()),
             update: false,
             note: "Versión de desarrollo: no se actualiza automáticamente.".into(),
+            download: None,
         },
-        None => GhInfo { current, available: None, update: false, note: "Tiene la última versión publicada en GitHub.".into() },
+        None => GhInfo { current, available: None, update: false, note: "Tiene la última versión publicada en GitHub.".into(), download: None },
     })
 }
 
@@ -276,6 +333,9 @@ pub async fn gh_check_update(app: AppHandle) -> Res<GhInfo> {
 /// Descarga de GitHub la versión nueva, comprueba su firma, la instala y vuelve a abrir la aplicación.
 #[tauri::command]
 pub async fn gh_apply_update(app: AppHandle) -> Res<()> {
+    if let Some(url) = manual_download() {
+        return gh_open_download(&app, url).await;
+    }
     use tauri_plugin_updater::UpdaterExt;
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| format!("No se pudo consultar GitHub: {e}"))? else {
@@ -294,45 +354,16 @@ pub async fn gh_apply_update(app: AppHandle) -> Res<()> {
 // abre en el navegador el APK de la última versión. Android lo descarga y pide confirmar la
 // instalación; va firmado con la misma clave, así que se instala encima conservando las cuentas.
 
-/// Versiones publicadas en GitHub (lo mismo que leen los clientes del ordenador).
-#[cfg(mobile)]
-const GH_LATEST_JSON: &str = "https://github.com/globexticservices/globex-mailc/releases/latest/download/latest.json";
-/// APK de la última versión (nombre fijo para que este enlace no cambie).
-#[cfg(mobile)]
-pub const GH_ANDROID_APK: &str = "https://github.com/globexticservices/globex-mailc/releases/latest/download/Globex.MailC_android.apk";
-
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn gh_check_update(app: AppHandle) -> Res<GhInfo> {
-    let current = app.package_info().version.to_string();
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
-    let v: serde_json::Value = client
-        .get(GH_LATEST_JSON)
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("No se pudo consultar GitHub: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Respuesta de GitHub no válida: {e}"))?;
-    let latest = v["version"].as_str().unwrap_or("").trim_start_matches('v').to_string();
-    let newer = match (parse_version(&latest), parse_version(&current)) {
-        (Some(a), Some(b)) => a > b,
-        _ => false,
-    };
-    Ok(if newer {
-        GhInfo { current, available: Some(latest), update: true, note: String::new() }
-    } else {
-        GhInfo { current, available: None, update: false, note: "Tiene la última versión publicada en GitHub.".into() }
-    })
+    gh_check_manual(&app, GH_ANDROID_APK).await
 }
 
-/// Abre la descarga del APK nuevo; Android pregunta si se instala.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn gh_apply_update(app: AppHandle) -> Res<()> {
-    use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(GH_ANDROID_APK, None::<&str>).map_err(|e| format!("No se pudo abrir la descarga: {e}"))
+    gh_open_download(&app, GH_ANDROID_APK).await
 }
 #[cfg(test)]
 mod tests {

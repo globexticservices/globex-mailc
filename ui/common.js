@@ -744,18 +744,63 @@ function originHtml(o) {
   return `<div class="hd-ips">${o.ip ? box('IP de origen', o.ip, `Servidor que entregó el correo (según ${esc(o.source)})`) : ''}${o.client ? box('IP del remitente', o.client, 'Equipo desde el que se escribió (X-Originating-IP)') : ''}</div>`;
 }
 
+/**
+ * SPF, DKIM y DMARC según lo que comprobó el servidor que recibió el correo (sin consultar internet).
+ * Se lee Authentication-Results; si no está, ARC-Authentication-Results y, para SPF, Received-SPF.
+ * Devuelve por cada uno { res, domain, src } (res vacío: sin dato).
+ */
+function authCheck(list) {
+  const get = (n) => list.filter(([k]) => k.toLowerCase() === n).map(([, v]) => v);
+  const sources = [['Authentication-Results', get('authentication-results')], ['ARC-Authentication-Results', get('arc-authentication-results')]];
+  const dom = (s) => (s || '').replace(/^.*@/, '').replace(/[>;\s].*$/, '').toLowerCase();
+  const prop = { spf: /smtp\.mailfrom=([^\s;]+)/i, dkim: /header\.d=([^\s;]+)/i, dmarc: /header\.from=([^\s;]+)/i };
+  const out = {};
+  for (const k of ['spf', 'dkim', 'dmarc']) {
+    out[k] = { res: '', domain: '', src: '' };
+    for (const [name, vals] of sources) {
+      // Cada resultado va separado por «;»: «dkim=pass (…) header.d=dominio»
+      const parts = vals.flatMap((v) => v.split(';')).map((p) => p.trim()).filter((p) => new RegExp(`^${k}=`, 'i').test(p));
+      if (!parts.length) continue;
+      // DKIM puede llevar varias firmas: vale si alguna es correcta
+      const best = parts.find((p) => /=pass\b/i.test(p)) || parts[0];
+      out[k] = { res: (best.match(/=([a-z]+)/i) || [])[1]?.toLowerCase() || '', domain: dom((best.match(prop[k]) || [])[1]), src: name };
+      if (k === 'spf' && !out[k].domain) out[k].domain = dom((best.match(/smtp\.helo=([^\s;]+)/i) || [])[1]);
+      break;
+    }
+  }
+  if (!out.spf.res) {
+    const r = get('received-spf')[0];
+    if (r) out.spf = { res: r.trim().split(/[\s(]/)[0].toLowerCase(), domain: dom((r.match(/domain of\s+(\S+)/i) || [])[1]), src: 'Received-SPF' };
+  }
+  return out;
+}
+
+/** Tarjetas de SPF, DKIM y DMARC: cumple, no cumple, dudoso o sin dato, con el dominio y qué significa. */
+function authHtml(a) {
+  const D = (d) => (d ? `«${esc(d)}»` : 'el dominio');
+  const text = {
+    spf: { ok: (d) => `El servidor que lo entregó está autorizado por ${D(d)} para enviar su correo.`, bad: (d) => `${D(d)} no autoriza al servidor que lo entregó.`, mid: (d) => `${D(d)} no dice si el servidor que lo entregó está autorizado.` },
+    dkim: { ok: (d) => `Firmado por ${D(d)} y sin cambios por el camino.`, bad: (d) => `La firma de ${D(d)} no es válida, o el mensaje se modificó por el camino.`, mid: () => 'El mensaje no viene firmado.' },
+    dmarc: { ok: (d) => `El remitente que se ve (${D(d)}) está respaldado por SPF o DKIM.`, bad: (d) => `El remitente que se ve (${D(d)}) no está respaldado ni por SPF ni por DKIM: posible suplantación.`, mid: (d) => `${D(d)} no tiene política DMARC publicada, o no se pudo comprobar.` },
+  };
+  const card = (k) => {
+    const { res, domain, src } = a[k];
+    const st = !res ? 'none' : res === 'pass' ? 'ok' : ['fail', 'softfail', 'hardfail', 'permerror'].includes(res) ? 'bad' : 'mid';
+    const label = { ok: 'Cumple', bad: 'No cumple', mid: 'Dudoso', none: 'Sin dato' }[st];
+    const mark = { ok: '✓', bad: '✗', mid: '?', none: '–' }[st];
+    const why = st === 'none' ? 'El servidor que lo recibió no dejó este resultado en la cabecera.' : text[k][st](domain);
+    return `<div class="hd-chk ${st}"${src ? ` title="Según ${esc(src)}: ${esc(k)}=${esc(res)}"` : ''}>
+      <div class="hd-chk-h"><span class="hd-chk-m">${mark}</span><b>${k.toUpperCase()}</b><span class="hd-chk-l">${label}</span></div>
+      <div class="hd-chk-w">${why}</div></div>`;
+  };
+  return `<div class="hd-checks">${card('spf')}${card('dkim')}${card('dmarc')}</div>`;
+}
+
 /** Resumen legible: remitente, autenticación (SPF/DKIM/DMARC) y servidores por los que pasó. */
 function headerSummary(list) {
   const origin = originIp(list);
   const get = (n) => list.filter(([k]) => k.toLowerCase() === n).map(([, v]) => v);
   const first = (n) => get(n)[0] || '';
-  const auth = get('authentication-results').join(' ');
-  const res = (k) => (auth.match(new RegExp(`\\b${k}=([a-z]+)`, 'i')) || [])[1] || '';
-  const badge = (k) => {
-    const v = res(k).toLowerCase();
-    const cls = v === 'pass' ? 'ok' : ['fail', 'softfail', 'permerror'].includes(v) ? 'bad' : 'neutral';
-    return `<span class="hd-badge ${cls}">${k.toUpperCase()}: ${esc(v || '—')}</span>`;
-  };
   const hops = get('received').map((r) => {
     const from = (r.match(/from\s+(\S+)(?:\s+\(([^)]*)\))?/i) || []);
     const by = (r.match(/by\s+(\S+)/i) || [])[1] || '';
@@ -781,7 +826,7 @@ function headerSummary(list) {
     return `<tr${o ? ' class="hd-origin"' : ''}><td>${i + 1}</td><td>${esc(h.from)}${h.ip ? ` <span class="${o ? 'hd-ip-mark' : 'hint'}">[${esc(h.ip)}]</span>` : ''}</td><td>${esc(h.by)}</td><td>${h.t ? esc(fmt(h.t)) : ''}</td><td>${d === null ? '' : d < 60 ? `${d} s` : `${Math.round(d / 60)} min`}</td></tr>`;
   }).join('')}</table>` : '';
   return `<div class="hd-kv">${rows.map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('')}</div>
-    ${auth ? `<div class="hd-auth">${badge('spf')}${badge('dkim')}${badge('dmarc')}</div>` : ''}${warn}
+    ${authHtml(authCheck(list))}${warn}
     ${hopsHtml ? `<div class="hd-sub">Ruta del mensaje (${hops.length} ${hops.length === 1 ? 'salto' : 'saltos'})</div>${hopsHtml}` : ''}`;
 }
 

@@ -53,7 +53,7 @@ const HELP = [
       <li>Palabras, "frases exactas", direcciones (<b>ana@globex.es</b>) o dominios (<b>@globex.es</b>).</li>
       <li>Operadores: <b>de:</b> <b>para:</b> <b>asunto:</b> <b>cuerpo:</b> <b>adjunto:</b> <b>desde:</b>2026-01-01 <b>hasta:</b>31/01/2026 <b>fecha:</b>hoy <b>tiene:adjunto</b> <b>es:noleido</b> <b>es:marcado</b> <b>es:importante</b>.</li>
       <li><b>Búsqueda avanzada:</b> el botón de filtros a la derecha del cuadro. Los filtros activos se ven como etiquetas y se quitan uno a uno.</li>
-      <li><b>Buscar en el servidor:</b> repite la búsqueda en el correo antiguo que no está en el equipo.</li>
+      <li><b>Buscar en el servidor:</b> la búsqueda normal mira el correo guardado en el equipo. El botón «Buscar en el servidor», a la izquierda de «Carpeta actual / Todo el buzón», busca lo escrito directamente en Exchange (también el correo antiguo que no está en el equipo), en la carpeta o en todo el buzón según lo elegido.</li>
     </ul>` },
   { id: 'sync', icon: 'sync', title: 'Sincronización y trabajo sin conexión', html: `
     <ul>

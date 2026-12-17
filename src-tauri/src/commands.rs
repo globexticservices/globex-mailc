@@ -807,6 +807,13 @@ pub fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Si la aplicación lleva su propio registro de Entra ID: las cuentas de Microsoft 365 no necesitan
+/// indicar un Id. de aplicación.
+#[tauri::command]
+pub fn graph_builtin_client() -> bool {
+    !crate::backends::oauth::builtin_client_id().is_empty()
+}
+
 #[tauri::command]
 pub async fn pick_save_path(app: AppHandle, name: String) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();

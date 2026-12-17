@@ -21,10 +21,13 @@ async function checkForUpdates(manual = false) {
       if (manual) toast(`${gh.note} (instalada ${gh.current}${gh.available ? `, publicada ${gh.available}` : ''})`);
       return gh;
     }
-    // Android: se descarga el APK nuevo con el navegador y Android pregunta si se instala
-    if (IS_MOBILE) {
+    // Android y el paquete de Arch: se descarga la versión nueva con el navegador y se instala a mano
+    if (IS_MOBILE || gh.download) {
+      const how = IS_MOBILE
+        ? 'Se descarga el archivo de instalación. Al terminar, tóquelo y confirme «Instalar»: se conservan sus cuentas y su correo.'
+        : 'Se descarga el paquete. Al terminar, instálelo en una terminal con <code>sudo pacman -U ~/Descargas/Globex.MailC_arch.pkg.tar.zst</code> (o la carpeta donde se haya guardado) y vuelva a abrir el programa: se conservan sus cuentas y su correo.';
       const ok = await dialog('Versión nueva', `<p>Hay una versión nueva de Globex MailC: la ${esc(gh.available)} (tiene la ${esc(gh.current)}).</p>
-        <p class="help">Se descarga el archivo de instalación. Al terminar, tóquelo y confirme «Instalar»: se conservan sus cuentas y su correo.</p>`,
+        <p class="help">${how}</p>`,
         [{ label: 'Descargar', primary: true, value: true }, { label: 'Más tarde', value: false }], 420);
       if (ok) invoke('gh_apply_update').catch((e) => toast(String(e), true));
       return gh;

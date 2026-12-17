@@ -14,6 +14,7 @@ En **[Releases](https://github.com/globexticservices/globex-mailc/releases/lates
 | Windows 10/11 | `Globex.MailC_<versión>_x64-setup.exe` |
 | macOS (Apple Silicon e Intel) | `Globex.MailC_<versión>_universal.dmg` |
 | Linux | `.AppImage` (se actualiza sola), `.deb` (Debian/Ubuntu) o `.rpm` (Fedora) |
+| Arch Linux / CachyOS | `Globex.MailC_arch.pkg.tar.zst`: `sudo pacman -U Globex.MailC_arch.pkg.tar.zst` |
 | Android (móviles y plegables) | `Globex.MailC_android.apk` |
 
 La aplicación se actualiza sola al abrirse: busca la última versión en GitHub (firmada por el proyecto; no se instala nada sin esa firma) y, si no hay Internet, en la carpeta de red configurada (Windows).
@@ -104,6 +105,14 @@ almacén de credenciales del sistema: el Administrador de credenciales en Window
 KWallet) en Linux.
 
 ### Registrar la aplicación en Entra ID (solo para Exchange Online)
+
+**Una sola vez para todos**: `.\registrar-microsoft365.ps1`, con una cuenta de administrador de Microsoft 365.
+Crea la aplicación «Globex MailC» (multiinquilino, cliente público, con todos los permisos) y guarda su Id. en
+`src-tauri/microsoft365-client-id.txt`. A partir de la versión siguiente que se publique, el programa lo lleva
+dentro y las cuentas de Microsoft 365 se agregan solo con el correo. En otras empresas, su administrador tiene
+que aprobar Globex MailC la primera vez (Microsoft lo exige para aplicaciones de otros).
+
+A mano, o para usar un registro propio (se pone en «Opciones avanzadas» al agregar la cuenta):
 
 1. En <https://entra.microsoft.com>, abra **Aplicaciones → Registros de aplicaciones → Nuevo registro**.
 2. Tipos de cuenta: solo su organización, o la opción multiinquilino que corresponda.

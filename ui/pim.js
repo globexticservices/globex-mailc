@@ -143,9 +143,10 @@ async function setModule(m) {
   tabs.find((t) => t.dataset.mod === m)?.click();
   $('#search').value = '';
   $('#searchBox').classList.remove('has-text');
-  if (isWebMod(m)) { $('#scope').classList.add('hidden'); $('#searchFilters')?.classList.add('hidden'); $('#search').placeholder = WEBAPPS[m].search; webEnter(m); return; }
+  if (isWebMod(m)) { $('#scope').classList.add('hidden'); $('#searchServer').classList.add('hidden'); $('#searchFilters')?.classList.add('hidden'); $('#search').placeholder = WEBAPPS[m].search; webEnter(m); return; }
   $('#search').placeholder = { mail: 'Buscar correo (de:, para:, asunto:, desde:, tiene:adjunto…)', today: 'Filtrar lo de hoy', habit: 'Buscar personas o asuntos', calendar: 'Buscar en el calendario', contacts: 'Buscar contactos', tasks: 'Buscar tareas' }[m];
   $('#scope').classList.toggle('hidden', m !== 'mail');
+  $('#searchServer').classList.toggle('hidden', m !== 'mail');
   $('#searchFilters')?.classList.toggle('hidden', m !== 'mail');
   TD.query = '';
   PM.cal.search = null;

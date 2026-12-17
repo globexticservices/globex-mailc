@@ -1242,3 +1242,26 @@ html.mobile.narrow .td-stats { width: 100%; }
 html.mobile.narrow .td-stat { flex: 1; }
 /* Calendario en pantalla estrecha: sin el minicalendario lateral (se navega con ‹ › y Hoy) */
 html.mobile.narrow #body.mod-calendar #pimSide { display: none; }
+/* SPF, DKIM y DMARC en «Ver cabecera» */
+.hd-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.hd-chk { border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius); padding: 7px 10px; background: var(--soft); }
+.hd-chk-h { display: flex; align-items: center; gap: 8px; }
+.hd-chk-m { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: white; background: var(--text3); flex: none; }
+.hd-chk-l { margin-left: auto; font-size: 12px; font-weight: 600; }
+.hd-chk-w { font-size: 12px; color: var(--text2); margin-top: 4px; }
+.hd-chk.ok { border-left-color: var(--green); } .hd-chk.ok .hd-chk-m { background: var(--green); } .hd-chk.ok .hd-chk-l { color: var(--green); }
+.hd-chk.bad { border-left-color: var(--red); } .hd-chk.bad .hd-chk-m { background: var(--red); } .hd-chk.bad .hd-chk-l { color: var(--red); }
+.hd-chk.mid { border-left-color: #C19C00; } .hd-chk.mid .hd-chk-m { background: #C19C00; } .hd-chk.mid .hd-chk-l { color: #C19C00; }
+/* Botón «Buscar en el servidor», a la izquierda del ámbito */
+#searchServer { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--brand-hover); color: white; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap; font: inherit; font-size: 13px; }
+#searchServer:hover { filter: brightness(1.12); }
+#searchServer .ss-i { display: inline-flex; }
+#searchServer .ss-i svg.i { width: 16px; height: 16px; }
+#searchServer.busy .ss-i { animation: ssPulse 0.9s ease-in-out infinite; }
+@keyframes ssPulse { 50% { opacity: 0.3; } }
+@media (max-width: 1100px) { #searchServer .ss-t { display: none; } }
+html.mobile #searchServer .ss-t { display: none; }
+html.mobile #searchServer { padding: 0 8px; }
+/* «Opciones avanzadas» plegables en Agregar cuenta */
+details.adv { margin-top: 10px; }
+details.adv > summary { cursor: pointer; font-size: 12px; color: var(--text2); margin-bottom: 6px; }

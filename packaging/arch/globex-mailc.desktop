@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Globex MailC
+Comment=Correo, calendario, contactos y tareas de Exchange
+Exec=globex-mailc %u
+Icon=globex-mailc
+Terminal=false
+Categories=Network;Email;Office;
+MimeType=x-scheme-handler/mailto;
+StartupWMClass=globex-mailc

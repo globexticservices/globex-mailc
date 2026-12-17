@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.26', date: '17/12/2026',
+    items: [
+      ['SPF, DKIM y DMARC en «Ver cabecera»', 'Arriba aparecen tres tarjetas: SPF, DKIM y DMARC, cada una con ✓ Cumple, ✗ No cumple, ? Dudoso o «Sin dato», el dominio comprobado y qué significa. Es lo que comprobó el servidor al recibir el correo (Authentication-Results, ARC y Received-SPF); se ve aunque no haya datos.'],
+      ['Botón «Buscar en el servidor»', 'A la izquierda de «Carpeta actual / Todo el buzón». La búsqueda normal mira solo el correo guardado en el equipo; este botón busca lo escrito directamente en Exchange, en la carpeta o en todo el buzón.'],
+      ['Arch Linux y CachyOS', 'Nuevo paquete para pacman en cada versión de GitHub (Globex.MailC_arch.pkg.tar.zst): sudo pacman -U Globex.MailC_arch.pkg.tar.zst. Avisa cuando hay versión nueva. En Linux se evita la ventana en blanco de algunas tarjetas NVIDIA y Wayland.'],
+      ['Microsoft 365 sin registrar nada', 'Preparado para que las cuentas de Exchange Online se conecten solo con el correo, cuando Globex MailC tenga su registro en Microsoft: el Id. de aplicación pasa a «Opciones avanzadas».'],
+    ],
+  },
+  {
     version: '2.0.25', date: '17/12/2026',
     items: [
       ['Globex MailC para Android', 'Ya hay versión para móviles Android, que se descarga de la página de versiones de GitHub (Globex.MailC_android.apk). En un móvil normal y en la pantalla exterior de un plegable se ve en una columna: carpetas en un panel lateral, la lista de correos y el correo a pantalla completa con «atrás». En la pantalla interior de un plegable abierto, la lista y el correo van lado a lado. Al plegar o desplegar se recoloca sin perder lo que esté haciendo. Avisa cuando hay versión nueva.'],

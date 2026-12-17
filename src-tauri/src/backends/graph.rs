@@ -158,7 +158,11 @@ fn full(m: &Value) -> FullMessage {
 }
 
 impl GraphClient {
-    pub fn new(acc: AccountConfig, store: Arc<Store>, opener: Opener) -> Result<Self> {
+    pub fn new(mut acc: AccountConfig, store: Arc<Store>, opener: Opener) -> Result<Self> {
+        // Sin Id. propio en la cuenta, el de la aplicación «Globex MailC» de Entra ID
+        if acc.client_id.trim().is_empty() {
+            acc.client_id = oauth::builtin_client_id().to_string();
+        }
         if acc.client_id.trim().is_empty() {
             bail!("Falta el Id. de aplicación (cliente) de Entra ID para esta cuenta");
         }

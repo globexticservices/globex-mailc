@@ -47,6 +47,12 @@ use crate::state::{AccountRuntime, AppState};
 /// Arranque de la aplicación: en el ordenador lo llama `main.rs`; en Android, el propio sistema.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Linux (sobre todo Arch / CachyOS con NVIDIA o Wayland): WebKitGTK puede dejar la ventana en blanco
+    // con su render DMA-BUF. Se desactiva salvo que el usuario haya puesto la variable a su gusto.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
     // Una sola copia de la aplicación: al abrirla otra vez (o al pinchar un aviso antiguo del Centro de
@@ -225,6 +231,7 @@ pub fn run() {
             commands::pick_save_path,
             commands::pick_folder,
             commands::app_version,
+            commands::graph_builtin_client,
             commands::get_headers,
             commands::my_addresses,
             commands::resolve_addresses,

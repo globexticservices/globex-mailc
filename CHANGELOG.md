@@ -3,6 +3,14 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.26 — 17/12/2026
+
+- **SPF, DKIM y DMARC** en «Ver cabecera»: `authCheck` / `authHtml` en `ui/common.js`. Lee `Authentication-Results`, luego `ARC-Authentication-Results` y, para SPF, `Received-SPF`. Tarjetas Cumple / No cumple / Dudoso / Sin dato con dominio (`smtp.mailfrom`, `header.d`, `header.from`) y explicación. Sustituye a las etiquetas en bruto.
+- **Botón «Buscar en el servidor»** (`#searchServer`) a la izquierda del ámbito: `runSearch(true)` → `search_server`. Solo en Correo; en pantallas estrechas y en el móvil, solo el icono.
+- **Arch / CachyOS**: paquete `Globex.MailC_arch.pkg.tar.zst` (`packaging/arch/PKGBUILD`), compilado en un contenedor `archlinux` con `MAILC_PAQUETE=arch` y probado en otro limpio (pacman instala las dependencias; la app arranca en Xvfb). Esa compilación no usa el actualizador de Tauri: avisa con enlace de descarga (`GhInfo.download`, `manual_download()` en `updater.rs`, compartido con Android).
+- Linux: `WEBKIT_DISABLE_DMABUF_RENDERER=1` si el usuario no lo ha puesto (ventana en blanco con NVIDIA / Wayland).
+- **Microsoft 365 sin registro por cuenta**: `oauth::builtin_client_id()` lee `src-tauri/microsoft365-client-id.txt` (lo escribe una vez `registrar-microsoft365.ps1`, con una cuenta de administrador). Si la cuenta no tiene Id. propio se usa ese; en «Agregar cuenta» el Id. pasa a «Opciones avanzadas» (`graph_builtin_client`). Mientras el archivo esté vacío, todo sigue como antes.
+
 ## 2.0.25 — 17/12/2026
 
 - **Android**: APK firmado `Globex.MailC_android.apk` (arm64 y x86_64) en cada versión de GitHub.
