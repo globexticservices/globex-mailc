@@ -3,7 +3,7 @@
 
 const CHANGELOG = [
   {
-    version: '2.0.24', date: '17/12/2026',
+    version: '2.0.25', date: '17/12/2026',
     items: [
       ['Globex MailC para Android', 'Ya hay versión para móviles Android, que se descarga de la página de versiones de GitHub (Globex.MailC_android.apk). En un móvil normal y en la pantalla exterior de un plegable se ve en una columna: carpetas en un panel lateral, la lista de correos y el correo a pantalla completa con «atrás». En la pantalla interior de un plegable abierto, la lista y el correo van lado a lado. Al plegar o desplegar se recoloca sin perder lo que esté haciendo. Avisa cuando hay versión nueva.'],
       ['Menciones con @', 'Al escribir un correo, ponga @ y unas letras del nombre: aparece una lista de contactos. El elegido queda resaltado en el texto y, si no estaba, se añade a «Para».'],

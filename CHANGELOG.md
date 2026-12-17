@@ -3,7 +3,7 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
-## 2.0.24 — 17/12/2026
+## 2.0.25 — 17/12/2026
 
 - **Android**: APK firmado `Globex.MailC_android.apk` (arm64 y x86_64) en cada versión de GitHub.
   - El arranque pasa a `src-tauri/src/lib.rs` (`run()`, `mobile_entry_point`); `main.rs` solo lo llama. `[lib] globex_mailc_lib` (cdylib + rlib).
