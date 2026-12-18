@@ -259,6 +259,12 @@ function stGeneral(body) {
     ${stRow('Panel de lectura', stSeg('readingPane', prefs.readingPane, [['right', 'A la derecha'], ['bottom', 'Abajo'], ['off', 'Desactivado']]))}
     ${stRow('Marcar como leído', `<select data-sel="markReadDelay">${[[0, 'Al mostrarlo en el panel de lectura'], [1, 'Después de 1 segundo'], [5, 'Después de 5 segundos'], [-1, 'Nunca (a mano)']]
       .map(([v, l]) => `<option value="${v}" ${prefs.markReadDelay === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+    ${(() => {
+      const [ws, we] = calWorkHours();
+      const opts = (sel, from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i).map((h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}:00</option>`).join('');
+      return stRow('Horario laboral del calendario', `<div class="slider-row"><select data-sel="calWorkStart">${opts(ws, 0, 12)}</select><span>a</span><select data-sel="calWorkEnd">${opts(we, 12, 24)}</select></div>`,
+        'Fuera de este horario las horas se ven sombreadas; el calendario se abre en la hora de inicio y «Siguiente hueco libre» busca dentro de él.');
+    })()}
     <div class="st-group">
       ${stCheck('folderPane', prefs.folderPane, 'Mostrar el panel de carpetas')}
       ${stCheck('preview', prefs.preview, 'Vista previa del mensaje en la lista', 'Primera línea del texto bajo el asunto.')}
@@ -270,6 +276,11 @@ function stGeneral(body) {
   const apply = (k, v) => {
     // Se guarda aparte: también la usan las ventanas de mensaje, que no tienen prefs
     if (k === 'authLocal') return localStorage.setItem('authLocal', v ? '1' : '0');
+    if (k === 'calWorkStart' || k === 'calWorkEnd') {
+      localStorage.setItem(k, v);
+      if (PM.mod === 'calendar') renderCalendar();
+      return;
+    }
     prefs[k] = k === 'markReadDelay' ? +v : v;
     savePrefs();
     applyView();

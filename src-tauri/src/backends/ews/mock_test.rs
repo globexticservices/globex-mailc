@@ -349,6 +349,15 @@ async fn ews_calendar_contacts_tasks() {
         show_as: "busy".into(),
         reminder: Some(15),
         is_organizer: true,
+        private: true,
+        recurrence: Some(crate::models::RecurrenceInput {
+            freq: "weekly".into(),
+            interval: 1,
+            start_date: "2026-12-17".into(),
+            until: String::new(),
+            count: 5,
+        }),
+        teams: false,
     };
     assert_eq!(c.save_event(&input).await.unwrap(), "NEW1");
     let sent = REQS.lock().unwrap().iter().rev().find(|b| b.contains("<m:CreateItem")).cloned().unwrap();
@@ -359,8 +368,10 @@ async fn ews_calendar_contacts_tasks() {
     assert!(sent.contains("<t:EmailAddress>luis@globex.es</t:EmailAddress>"));
     // Orden del esquema: Subject, Body, Reminder*, Start, End, IsAllDayEvent, LegacyFreeBusyStatus, Location, RequiredAttendees
     let pos = |t: &str| sent.find(t).unwrap_or_else(|| panic!("falta {t}"));
-    let order = ["<t:Subject>", "<t:Body", "<t:ReminderIsSet>", "<t:ReminderMinutesBeforeStart>", "<t:Start>", "<t:End>",
-        "<t:IsAllDayEvent>", "<t:LegacyFreeBusyStatus>", "<t:Location>", "<t:RequiredAttendees>"];
+    let order = ["<t:Subject>", "<t:Sensitivity>Private", "<t:Body", "<t:ReminderIsSet>", "<t:ReminderMinutesBeforeStart>", "<t:Start>", "<t:End>",
+        "<t:IsAllDayEvent>", "<t:LegacyFreeBusyStatus>", "<t:Location>", "<t:RequiredAttendees>", "<t:Recurrence>"];
+    // 17/12/2026 es jueves: cada semana ese día, 5 veces
+    assert!(sent.contains("<t:DaysOfWeek>Thursday</t:DaysOfWeek>") && sent.contains("<t:NumberOfOccurrences>5</t:NumberOfOccurrences>"), "{sent}");
     assert!(order.windows(2).all(|w| pos(w[0]) < pos(w[1])), "orden de elementos incorrecto: {sent}");
 }
 

@@ -3,6 +3,18 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.29', date: '18/12/2026',
+    items: [
+      ['Mover citas arrastrando', 'En el calendario, arrastre una cita a otra hora u otro día, o estírela por su borde de abajo para cambiar la duración. En la vista Mes se arrastra a otro día. Si es una reunión con invitados, pregunta antes de enviarles la nueva hora.'],
+      ['Botón derecho en el calendario', 'Sobre un hueco o un día: evento nuevo a esa hora, de todo el día o reunión de Teams. Sobre una cita: abrir, editar, duplicar, unirse, responder a todos con un correo, aceptar o rechazar y eliminar. También se crea una cita arrastrando sobre un hueco libre.'],
+      ['Calendario más completo', 'Citas que se repiten (cada día, día laborable, semana, mes o año), citas privadas, reuniones de Teams en cuentas de Microsoft 365 y «Ver disponibilidad», con las horas ocupadas de cada invitado y «Siguiente hueco libre». Además: zoom de la escala de tiempo (− y +), número de semana, ir a cualquier fecha pulsando el título, horario laboral sombreado (Configuración → Ventanas y lectura) y botón «Unirse» en la propia cita.'],
+      ['Cita o tarea desde WhatsApp y Teams', 'Botón derecho sobre un mensaje de una conversación → «Crear cita en el calendario» o «Crear tarea». Si el mensaje dice un día o una hora («el jueves a las 5», «mañana a las 10»), ya va puesta.'],
+      ['Pegar archivos en WhatsApp y Teams', 'Un PDF, un Word o varias fotos copiados en el Explorador con Ctrl+C se pegan en la conversación con Ctrl+V, y también se pueden arrastrar.'],
+      ['Tab al Asunto', 'Al escribir un correo, Tab en «Para» salta directamente al Asunto. Mayús+Tab vuelve.'],
+      ['Lista de deseos en el Mac', 'Encuentra la carpeta de red si está conectada en el Finder y, si no, ofrece «Conectar a la carpeta de red». Los deseos llevan también el usuario y el equipo del Mac.'],
+    ],
+  },
+  {
     version: '2.0.28', date: '17/12/2026',
     items: [
       ['«Ver cabecera» más compacta', 'Arriba queda lo esencial: la IP de origen, la nota de spam, el remitente, el asunto, la fecha y SPF, DKIM y DMARC en una sola línea. Los motivos de la nota, el resto de datos del mensaje, la ruta y el detalle de cada comprobación se despliegan con un clic. La cabecera completa aprovecha el resto de la ventana.'],

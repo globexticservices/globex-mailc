@@ -41,6 +41,18 @@ function setupToolbar() {
   $('#showBcc').addEventListener('click', () => { $('#bccRow').classList.remove('hidden'); $('#showBcc').classList.add('hidden'); $('#bcc').focus(); });
   $('#subject').addEventListener('input', () => win.setTitle(($('#subject').value || 'Mensaje nuevo') + ' - Globex MailC').catch(() => {}));
   ['to', 'cc', 'bcc'].forEach(setupAutocomplete);
+  // Tab en «Para» salta directamente al Asunto (si había una sugerencia abierta, primero se acepta).
+  // CC y CCO se alcanzan con un clic; Mayús+Tab desde el Asunto vuelve a «Para».
+  $('#to').addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    setTimeout(() => $('#subject').focus(), 0);
+  });
+  $('#subject').addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !e.shiftKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    $('#to').focus();
+  });
   editor.addEventListener('contextmenu', editorContextMenu);
   setupMentions(editor, $('#to'));
   setupWriting();
@@ -136,6 +148,7 @@ async function init() {
   $('#from').innerHTML = accounts.map((a) => `<option value="${a.id}">${esc(a.label)} &lt;${esc(a.email)}&gt;</option>`).join('');
   $('#from').value = C.account;
   if (q.get('to')) $('#to').value = q.get('to') + '; ';
+  if (q.get('subject')) $('#subject').value = q.get('subject');
 
   if (C.refId && C.mode !== 'new') {
     try {

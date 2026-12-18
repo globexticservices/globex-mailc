@@ -227,6 +227,18 @@ impl Backend {
     pub async fn save_event(&self, ev: &EventInput) -> Result<String> {
         dispatch!(self, c => c.save_event(ev).await)
     }
+    /// Cambia solo la hora de un evento. Devuelve su Id (en EWS puede cambiar en una repetición).
+    /// `notify`: enviar la actualización a los asistentes (en Graph la envía siempre el organizador).
+    pub async fn move_event(&self, id: &str, ev: &EventInput, notify: bool) -> Result<String> {
+        match self {
+            Backend::Ews(c) => c.move_event(id, ev, notify).await,
+            Backend::Graph(c) => c.move_event(id, &ev.start_local, &ev.end_local, ev.all_day, &ev.tz).await.map(|_| id.to_string()),
+        }
+    }
+    /// Ocupación de varias personas (asistente para programación).
+    pub async fn free_busy(&self, emails: &[String], from: i64, to: i64) -> Result<Vec<crate::models::FreeBusy>> {
+        dispatch!(self, c => c.free_busy(emails, from, to).await)
+    }
     /// `notify`: enviar cancelación a los asistentes (en Graph la envía siempre el organizador).
     pub async fn delete_event(&self, id: &str, notify: bool) -> Result<()> {
         match self {

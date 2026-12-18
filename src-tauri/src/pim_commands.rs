@@ -112,6 +112,50 @@ pub async fn save_event(app: AppHandle, state: St<'_>, account: String, event: E
     Ok(id)
 }
 
+/// Mueve o estira un evento (arrastrándolo en el calendario): solo cambian inicio y fin.
+/// `event` lleva el Id, el calendario y las horas nuevas; el resto de campos no se usa.
+#[tauri::command]
+pub async fn move_event(app: AppHandle, state: St<'_>, account: String, event: EventInput, notify_attendees: bool) -> Res<String> {
+    let rt = state.get(&account)?;
+    let b = rt.backend().map_err(e)?;
+    let id = event.id.clone().ok_or("Falta el evento")?;
+    if event.end <= event.start {
+        return Err("La hora de finalización debe ser posterior a la de inicio".into());
+    }
+    // Se refleja ya en la caché para que el calendario no «salte» mientras llega la respuesta
+    if let Some(mut ev) = rt.cache.event(&id).map_err(e)? {
+        ev.start = event.start;
+        ev.end = event.end;
+        ev.all_day = event.all_day;
+        let _ = rt.cache.put_event(&ev);
+    }
+    let new_id = match b.move_event(&id, &event, notify_attendees).await {
+        Ok(x) => x,
+        Err(err) => {
+            // Se deshace: vuelve a leerse del servidor
+            refresh_event(&app, &rt, &id, &event.calendar_id).await;
+            return Err(e(err));
+        }
+    };
+    if new_id != id {
+        let _ = rt.cache.delete_event(&id);
+    }
+    refresh_event(&app, &rt, &new_id, &event.calendar_id).await;
+    Ok(new_id)
+}
+
+/// Ocupación de los asistentes entre `from` y `to` (asistente para programación).
+#[tauri::command]
+pub async fn free_busy(state: St<'_>, account: String, emails: Vec<String>, from: i64, to: i64) -> Res<Vec<crate::models::FreeBusy>> {
+    let rt = state.get(&account)?;
+    let b = rt.backend().map_err(e)?;
+    let emails: Vec<String> = emails.into_iter().map(|x| x.trim().to_string()).filter(|x| x.contains('@')).take(20).collect();
+    if emails.is_empty() {
+        return Ok(vec![]);
+    }
+    b.free_busy(&emails, from, to).await.map_err(e)
+}
+
 #[tauri::command]
 pub async fn delete_event(app: AppHandle, state: St<'_>, account: String, id: String, notify_attendees: bool) -> Res<()> {
     let rt = state.get(&account)?;

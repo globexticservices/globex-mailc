@@ -17,8 +17,50 @@ const CAL_PROPS: &str = concat!(
     r#"<t:FieldURI FieldURI="calendar:Location"/><t:FieldURI FieldURI="calendar:IsMeeting"/>"#,
     r#"<t:FieldURI FieldURI="calendar:IsCancelled"/><t:FieldURI FieldURI="calendar:IsRecurring"/>"#,
     r#"<t:FieldURI FieldURI="calendar:CalendarItemType"/><t:FieldURI FieldURI="calendar:MyResponseType"/>"#,
-    r#"<t:FieldURI FieldURI="calendar:Organizer"/>"#
+    r#"<t:FieldURI FieldURI="calendar:Organizer"/><t:FieldURI FieldURI="item:Sensitivity"/>"#
 );
+
+/// Repetición en el formato de EWS (va después de los asistentes en el CalendarItem).
+fn ews_recurrence(r: &crate::models::RecurrenceInput) -> String {
+    use chrono::Datelike;
+    let Ok(d) = chrono::NaiveDate::parse_from_str(&r.start_date, "%Y-%m-%d") else { return String::new() };
+    let full = |w: chrono::Weekday| match w {
+        chrono::Weekday::Mon => "Monday",
+        chrono::Weekday::Tue => "Tuesday",
+        chrono::Weekday::Wed => "Wednesday",
+        chrono::Weekday::Thu => "Thursday",
+        chrono::Weekday::Fri => "Friday",
+        chrono::Weekday::Sat => "Saturday",
+        chrono::Weekday::Sun => "Sunday",
+    };
+    const MONTHS: [&str; 12] =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let i = r.interval.max(1);
+    let pattern = match r.freq.as_str() {
+        "daily" => format!("<t:DailyRecurrence><t:Interval>{i}</t:Interval></t:DailyRecurrence>"),
+        "weekdays" => "<t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday Tuesday Wednesday Thursday Friday</t:DaysOfWeek></t:WeeklyRecurrence>".into(),
+        "weekly" => format!("<t:WeeklyRecurrence><t:Interval>{i}</t:Interval><t:DaysOfWeek>{}</t:DaysOfWeek></t:WeeklyRecurrence>", full(d.weekday())),
+        "monthly" => format!("<t:AbsoluteMonthlyRecurrence><t:Interval>{i}</t:Interval><t:DayOfMonth>{}</t:DayOfMonth></t:AbsoluteMonthlyRecurrence>", d.day()),
+        "yearly" => format!(
+            "<t:AbsoluteYearlyRecurrence><t:DayOfMonth>{}</t:DayOfMonth><t:Month>{}</t:Month></t:AbsoluteYearlyRecurrence>",
+            d.day(),
+            MONTHS[d.month0() as usize]
+        ),
+        _ => return String::new(),
+    };
+    let sd = &r.start_date;
+    let range = if r.count > 0 {
+        format!("<t:NumberedRecurrence><t:StartDate>{sd}</t:StartDate><t:NumberOfOccurrences>{}</t:NumberOfOccurrences></t:NumberedRecurrence>", r.count)
+    } else if !r.until.is_empty() {
+        format!("<t:EndDateRecurrence><t:StartDate>{sd}</t:StartDate><t:EndDate>{}</t:EndDate></t:EndDateRecurrence>", esc(&r.until))
+    } else {
+        format!("<t:NoEndRecurrence><t:StartDate>{sd}</t:StartDate></t:NoEndRecurrence>")
+    };
+    format!("<t:Recurrence>{pattern}{range}</t:Recurrence>")
+}
+
+/// Zona horaria UTC para GetUserAvailability (las horas van y vuelven en UTC).
+const UTC_TZ: &str = "<t:TimeZone><t:Bias>0</t:Bias><t:StandardTime><t:Bias>0</t:Bias><t:Time>00:00:00</t:Time><t:DayOrder>1</t:DayOrder><t:Month>1</t:Month><t:DayOfWeek>Sunday</t:DayOfWeek></t:StandardTime><t:DaylightTime><t:Bias>0</t:Bias><t:Time>00:00:00</t:Time><t:DayOrder>1</t:DayOrder><t:Month>1</t:Month><t:DayOfWeek>Sunday</t:DayOfWeek></t:DaylightTime></t:TimeZone>";
 
 /// PidTagAttributeHidden: carpetas ocultas del sistema.
 const HIDDEN: &str = r#"<t:ExtendedFieldURI PropertyTag="0x10F4" PropertyType="Boolean"/>"#;
@@ -106,6 +148,7 @@ pub(super) fn cal_item(n: Node, calendar: &str) -> CalEvent {
         is_recurring: text(n, "IsRecurring") == "true" || item_type == "Occurrence" || item_type == "Exception",
         is_cancelled: text(n, "IsCancelled") == "true",
         reminder: if text(n, "ReminderIsSet") == "true" { text(n, "ReminderMinutesBeforeStart").parse().ok() } else { None },
+        private: matches!(text(n, "Sensitivity").as_str(), "Private" | "Confidential"),
     }
 }
 
@@ -493,15 +536,18 @@ impl EwsClient {
         let reminder_set = ev.reminder.is_some();
         let reminder_min = ev.reminder.map(|m| format!("<t:ReminderMinutesBeforeStart>{m}</t:ReminderMinutesBeforeStart>")).unwrap_or_default();
         let body_html = esc(&ev.body_html);
+        let sensitivity = if ev.private { "Private" } else { "Normal" };
         let resp = match &ev.id {
             None => {
+                // Orden del esquema: Subject, Sensitivity, Body, Reminder*, Start…, asistentes, Recurrence
                 let item = format!(
-                    r#"<t:CalendarItem><t:Subject>{}</t:Subject><t:Body BodyType="HTML">{body_html}</t:Body><t:ReminderIsSet>{reminder_set}</t:ReminderIsSet>{reminder_min}<t:Start>{start}</t:Start><t:End>{end}</t:End><t:IsAllDayEvent>{}</t:IsAllDayEvent><t:LegacyFreeBusyStatus>{show}</t:LegacyFreeBusyStatus>{}{}{}</t:CalendarItem>"#,
+                    r#"<t:CalendarItem><t:Subject>{}</t:Subject><t:Sensitivity>{sensitivity}</t:Sensitivity><t:Body BodyType="HTML">{body_html}</t:Body><t:ReminderIsSet>{reminder_set}</t:ReminderIsSet>{reminder_min}<t:Start>{start}</t:Start><t:End>{end}</t:End><t:IsAllDayEvent>{}</t:IsAllDayEvent><t:LegacyFreeBusyStatus>{show}</t:LegacyFreeBusyStatus>{}{}{}{}</t:CalendarItem>"#,
                     esc(&ev.subject),
                     ev.all_day,
                     opt("Location", &ev.location),
                     attendees_xml("RequiredAttendees", &ev.required),
                     attendees_xml("OptionalAttendees", &ev.optional),
+                    ev.recurrence.as_ref().map(ews_recurrence).unwrap_or_default(),
                 );
                 let send = if has_attendees { "SendToAllAndSaveCopy" } else { "SendToNone" };
                 let body = format!(
@@ -513,6 +559,7 @@ impl EwsClient {
             Some(id) => {
                 let mut c = Changes::new("CalendarItem");
                 c.set("item:Subject", &format!("<t:Subject>{}</t:Subject>", esc(&ev.subject)));
+                c.set("item:Sensitivity", &format!("<t:Sensitivity>{sensitivity}</t:Sensitivity>"));
                 c.set("item:Body", &format!(r#"<t:Body BodyType="HTML">{body_html}</t:Body>"#));
                 c.set("item:ReminderIsSet", &format!("<t:ReminderIsSet>{reminder_set}</t:ReminderIsSet>"));
                 if reminder_set {
@@ -549,6 +596,74 @@ impl EwsClient {
             }
             None => first_item_id(&doc),
         }
+    }
+
+    /// Cambia solo la hora (arrastrar en el calendario). `notify`: enviar la actualización a los asistentes.
+    pub async fn move_event(&self, id: &str, ev: &EventInput, notify: bool) -> Result<String> {
+        let wtz = tz::windows_tz(&ev.tz);
+        let (start, end) = match wtz {
+            Some(_) => (ev.start_local.clone(), ev.end_local.clone()),
+            None => (iso(ev.start), iso(ev.end)),
+        };
+        let mut c = Changes::new("CalendarItem");
+        c.set("calendar:Start", &format!("<t:Start>{start}</t:Start>"));
+        c.set("calendar:End", &format!("<t:End>{end}</t:End>"));
+        c.set("calendar:IsAllDayEvent", &format!("<t:IsAllDayEvent>{}</t:IsAllDayEvent>", ev.all_day));
+        let send = if notify { "SendToAllAndSaveCopy" } else { "SendToNone" };
+        let body = format!(
+            r#"<m:UpdateItem ConflictResolution="AlwaysOverwrite" SendMeetingInvitationsOrCancellations="{send}"><m:ItemChanges><t:ItemChange><t:ItemId Id="{}"/><t:Updates>{}</t:Updates></t:ItemChange></m:ItemChanges></m:UpdateItem>"#,
+            esc(id),
+            c.out
+        );
+        let resp = self.call_tz(&body, wtz).await?;
+        let doc = roxmltree::Document::parse(&resp)?;
+        response_messages(&doc, true)?;
+        Ok(find(doc.root(), "ItemId").and_then(|n| n.attribute("Id")).unwrap_or(id).to_string())
+    }
+
+    /// Ocupación de varias personas entre `from` y `to` (asistente para programación).
+    pub async fn free_busy(&self, emails: &[String], from: i64, to: i64) -> Result<Vec<crate::models::FreeBusy>> {
+        let naive = |t: i64| iso(t).trim_end_matches('Z').to_string();
+        let mbx: String = emails
+            .iter()
+            .map(|e| format!("<t:MailboxData><t:Email><t:Address>{}</t:Address></t:Email><t:AttendeeType>Required</t:AttendeeType><t:ExcludeConflicts>false</t:ExcludeConflicts></t:MailboxData>", esc(e)))
+            .collect();
+        let body = format!(
+            r#"<m:GetUserAvailabilityRequest>{UTC_TZ}<m:MailboxDataArray>{mbx}</m:MailboxDataArray><t:FreeBusyViewOptions><t:TimeWindow><t:StartTime>{}</t:StartTime><t:EndTime>{}</t:EndTime></t:TimeWindow><t:MergedFreeBusyIntervalInMinutes>30</t:MergedFreeBusyIntervalInMinutes><t:RequestedView>FreeBusy</t:RequestedView></t:FreeBusyViewOptions></m:GetUserAvailabilityRequest>"#,
+            naive(from),
+            naive(to)
+        );
+        let resp = self.call(&body).await?;
+        let doc = roxmltree::Document::parse(&resp)?;
+        let responses: Vec<_> = doc.descendants().filter(|n| is(n, "FreeBusyResponse")).collect();
+        Ok(emails
+            .iter()
+            .enumerate()
+            .map(|(i, email)| {
+                let Some(r) = responses.get(i) else {
+                    return crate::models::FreeBusy { email: email.clone(), error: "Sin datos".into(), ..Default::default() };
+                };
+                let err = find(*r, "ResponseMessage")
+                    .filter(|m| m.attribute("ResponseClass") == Some("Error"))
+                    .map(|m| text(m, "MessageText"))
+                    .unwrap_or_default();
+                let busy = r
+                    .descendants()
+                    .filter(|n| is(n, "CalendarEvent"))
+                    .filter_map(|ce| {
+                        let st = match text(ce, "BusyType").as_str() {
+                            "Free" | "NoData" => return None,
+                            "Tentative" => "tentative",
+                            "OOF" => "oof",
+                            "WorkingElsewhere" => "elsewhere",
+                            _ => "busy",
+                        };
+                        Some((tz::naive_utc(&text(ce, "StartTime"))?, tz::naive_utc(&text(ce, "EndTime"))?, st.to_string()))
+                    })
+                    .collect();
+                crate::models::FreeBusy { email: email.clone(), busy, error: err }
+            })
+            .collect())
     }
 
     pub async fn delete_event(&self, id: &str, notify: bool) -> Result<()> {

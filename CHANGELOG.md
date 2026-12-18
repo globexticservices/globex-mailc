@@ -3,6 +3,25 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.29 — 18/12/2026
+
+- **Calendario** (`ui/calplus.js`):
+  - Arrastrar para mover o estirar (rejilla de 15 min; Mes y «Todo el día»: por días). Comando `move_event`, que solo cambia Start/End/IsAllDayEvent (EWS `UpdateItem` con `SendMeetingInvitationsOrCancellations` según se confirme; Graph `PATCH`). Las reuniones de otro organizador no se mueven.
+  - Crear arrastrando sobre un hueco, y menú contextual en huecos, días y citas.
+  - Duplicar y «Responder a todos» (`open_compose` acepta `subject`).
+- **Formulario de cita**:
+  - «Repetir» al crear (`RecurrenceInput` → EWS `Recurrence` / Graph `patternedRecurrence`; diaria, laborable, semanal, mensual, anual; hasta fecha).
+  - «Privado» (`Sensitivity` / `sensitivity`; `CalEvent.private`).
+  - «Reunión de Teams» solo en Graph (`isOnlineMeeting` + `teamsForBusiness`).
+  - «Ver disponibilidad»: comando `free_busy`, EWS `GetUserAvailability` en UTC y Graph `getSchedule`.
+- **Vistas**: zoom de la escala de tiempo (`calHourPx`), horario laboral sombreado (`calWorkStart`/`calWorkEnd` en Configuración), número de semana ISO, ir a fecha y «Unirse» en la cita desde 15 min antes.
+- **WhatsApp/Teams** (`webapps.rs`):
+  - Menú propio al hacer clic derecho sobre un mensaje → `{ag}` por el título → evento `webapp-agenda` → `chatToAgenda`, que deduce la fecha y la hora del texto (`guessWhen`).
+  - Pegar archivos: si el `paste` no trae archivos, Rust lee los archivos copiados (CF_HDROP en Windows; NSPasteboard vía JXA en macOS; wl-paste/xclip en Linux) y los entrega con un `paste` sintético (o un `drop` sobre `#main`); hasta 64 MB.
+  - `disable_drag_drop_handler()` en las vistas, para que se puedan arrastrar archivos.
+- **Redactar**: Tab en «Para» → Asunto; las etiquetas Para/CC/CCO salen del orden de tabulación.
+- **Deseos en Mac/Linux**: búsqueda de «TECNICO DPTO» en `/Volumes`, `/mnt`, `/media` y gvfs; botón «Conectar a la carpeta de red» (`smb://globex.local/dfs/GLOBEX`, comandos `wish_connect`/`wish_needs_connect`); usuario y equipo con `USER` y hostname/`scutil`.
+
 ## 2.0.28 — 17/12/2026
 
 - **«Ver cabecera» compacta**: tarjetas SPF/DKIM/DMARC en una línea (`<details>`, se despliegan con el porqué y las fuentes); motivos del spam, datos secundarios del mensaje y ruta plegados; acciones del spam en una fila. La parte de arriba (`.hd-info`) tiene su propio scroll y un máximo del 55 %; la cabecera completa ocupa el resto.

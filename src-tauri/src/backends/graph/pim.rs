@@ -11,7 +11,7 @@ use crate::models::{Attendee, CalEvent, Contact, EventInput, PimFolder, TaskItem
 use crate::tz;
 
 const EVENT_SELECT: &str = "id,changeKey,subject,location,start,end,isAllDay,organizer,attendees,body,showAs,\
-responseStatus,isOrganizer,type,isCancelled,isReminderOn,reminderMinutesBeforeStart,onlineMeeting";
+responseStatus,isOrganizer,type,isCancelled,isReminderOn,reminderMinutesBeforeStart,onlineMeeting,sensitivity";
 const CONTACT_SELECT: &str = "id,changeKey,displayName,givenName,surname,companyName,jobTitle,department,\
 emailAddresses,businessPhones,mobilePhone,homePhones,businessAddress,homeAddress,personalNotes,birthday";
 /// Carpeta de contactos predeterminada (Graph no la incluye en /contactFolders).
@@ -114,7 +114,40 @@ fn event(v: &Value, calendar: &str) -> CalEvent {
         reminder: if v["isReminderOn"].as_bool().unwrap_or(false) { v["reminderMinutesBeforeStart"].as_i64() } else { None },
         online_url: join,
         has_details: true,
+        private: matches!(v["sensitivity"].as_str(), Some("private") | Some("confidential")),
     }
+}
+
+/// Repetición en el formato de Graph (patternedRecurrence).
+fn graph_recurrence(r: &crate::models::RecurrenceInput) -> Option<Value> {
+    let d = chrono::NaiveDate::parse_from_str(&r.start_date, "%Y-%m-%d").ok()?;
+    use chrono::Datelike;
+    let full = |w: chrono::Weekday| match w {
+        chrono::Weekday::Mon => "monday",
+        chrono::Weekday::Tue => "tuesday",
+        chrono::Weekday::Wed => "wednesday",
+        chrono::Weekday::Thu => "thursday",
+        chrono::Weekday::Fri => "friday",
+        chrono::Weekday::Sat => "saturday",
+        chrono::Weekday::Sun => "sunday",
+    };
+    let interval = r.interval.max(1);
+    let pattern = match r.freq.as_str() {
+        "daily" => json!({"type": "daily", "interval": interval}),
+        "weekdays" => json!({"type": "weekly", "interval": 1, "daysOfWeek": ["monday", "tuesday", "wednesday", "thursday", "friday"], "firstDayOfWeek": "monday"}),
+        "weekly" => json!({"type": "weekly", "interval": interval, "daysOfWeek": [full(d.weekday())], "firstDayOfWeek": "monday"}),
+        "monthly" => json!({"type": "absoluteMonthly", "interval": interval, "dayOfMonth": d.day()}),
+        "yearly" => json!({"type": "absoluteYearly", "interval": interval, "dayOfMonth": d.day(), "month": d.month()}),
+        _ => return None,
+    };
+    let range = if r.count > 0 {
+        json!({"type": "numbered", "startDate": r.start_date, "numberOfOccurrences": r.count})
+    } else if !r.until.is_empty() {
+        json!({"type": "endDate", "startDate": r.start_date, "endDate": r.until})
+    } else {
+        json!({"type": "noEnd", "startDate": r.start_date})
+    };
+    Some(json!({"pattern": pattern, "range": range}))
 }
 
 fn contact(v: &Value, folder: &str) -> Contact {
@@ -292,7 +325,17 @@ impl GraphClient {
             "showAs": show_as_graph(&ev.show_as),
             "isReminderOn": ev.reminder.is_some(),
             "reminderMinutesBeforeStart": ev.reminder.unwrap_or(15),
+            "sensitivity": if ev.private { "private" } else { "normal" },
         });
+        if ev.id.is_none() {
+            if let Some(r) = ev.recurrence.as_ref().and_then(graph_recurrence) {
+                b["recurrence"] = r;
+            }
+        }
+        if ev.teams && ev.is_organizer {
+            b["isOnlineMeeting"] = json!(true);
+            b["onlineMeetingProvider"] = json!("teamsForBusiness");
+        }
         if ev.is_organizer || ev.id.is_none() {
             let mut att: Vec<Value> = vec![];
             for (list, kind) in [(&ev.required, "required"), (&ev.optional, "optional")] {
@@ -305,6 +348,55 @@ impl GraphClient {
             Some(id) => self.req(Method::PATCH, &format!("/me/events/{id}"), Some(&b)).await?,
         };
         v["id"].as_str().map(|s| s.to_string()).or_else(|| ev.id.clone()).ok_or_else(|| anyhow!("Graph no devolvió el Id del evento"))
+    }
+
+    /// Cambia solo la hora (arrastrar en el calendario). Si es una reunión que organiza el usuario,
+    /// Graph envía la actualización a los asistentes.
+    pub async fn move_event(&self, id: &str, start_local: &str, end_local: &str, all_day: bool, tz_name: &str) -> Result<()> {
+        let zone = graph_tz(tz_name);
+        let b = json!({
+            "start": {"dateTime": start_local, "timeZone": zone},
+            "end": {"dateTime": end_local, "timeZone": zone},
+            "isAllDay": all_day,
+        });
+        self.req(Method::PATCH, &format!("/me/events/{id}"), Some(&b)).await?;
+        Ok(())
+    }
+
+    /// Ocupación de varias personas entre `from` y `to` (asistente para programación).
+    pub async fn free_busy(&self, emails: &[String], from: i64, to: i64) -> Result<Vec<crate::models::FreeBusy>> {
+        let utc = |t: i64| super::iso(t).trim_end_matches('Z').to_string();
+        let b = json!({
+            "schedules": emails,
+            "startTime": {"dateTime": utc(from), "timeZone": "UTC"},
+            "endTime": {"dateTime": utc(to), "timeZone": "UTC"},
+            "availabilityViewInterval": 30,
+        });
+        let v = self.req(Method::POST, "/me/calendar/getSchedule", Some(&b)).await?;
+        let list = v["value"].as_array().cloned().unwrap_or_default();
+        Ok(emails
+            .iter()
+            .map(|email| {
+                let Some(x) = list.iter().find(|x| x["scheduleId"].as_str().is_some_and(|s| s.eq_ignore_ascii_case(email))) else {
+                    return crate::models::FreeBusy { email: email.clone(), error: "Sin datos".into(), ..Default::default() };
+                };
+                let busy = x["scheduleItems"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|it| {
+                                let st = show_as(it["status"].as_str().unwrap_or(""));
+                                let s0 = tz::naive_utc(it["start"]["dateTime"].as_str()?)?;
+                                let e0 = tz::naive_utc(it["end"]["dateTime"].as_str()?)?;
+                                (st != "free").then_some((s0, e0, st))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                crate::models::FreeBusy { email: email.clone(), busy, error: x["error"]["message"].as_str().unwrap_or("").to_string() }
+            })
+            .collect())
     }
 
     /// Si el usuario organiza la reunión, Graph envía la cancelación a los asistentes.

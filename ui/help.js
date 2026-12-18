@@ -24,7 +24,7 @@ const HELP = [
   { id: 'compose', icon: 'newmail', title: 'Escribir correos', html: `
     <ul>
       <li><b>Correo nuevo</b> (Ctrl+N), <b>Responder</b> (Ctrl+R), <b>Responder a todos</b> (Ctrl+Mayús+R) y <b>Reenviar</b> (Ctrl+F). Enviar: Ctrl+Intro.</li>
-      <li><b>Destinatarios:</b> al escribir se sugieren contactos y direcciones con las que ha tenido correo (las de quien usted escribe, primero). Una sugerencia se quita con la ✕ o Mayús+Supr.</li>
+      <li><b>Destinatarios:</b> al escribir se sugieren contactos y direcciones con las que ha tenido correo (las de quien usted escribe, primero). Una sugerencia se quita con la ✕ o Mayús+Supr. Tab en «Para» acepta la sugerencia y salta directamente al Asunto; a CC y CCO se llega con un clic.</li>
       <li><b>Formato:</b> fuente, tamaño, negrita, color, listas, alineación… en la cinta. Ctrl+Mayús+V pega solo el texto.</li>
       <li><b>Adjuntos e importancia alta:</b> botones de la cinta. Las imágenes pegadas en el texto se envían incrustadas.</li>
       <li><b>Tamaño de las imágenes:</b> pulse una imagen del texto y arrastre una de sus esquinas (se mantiene la proporción; abajo se ve el tamaño en píxeles). Con el botón derecho sobre la imagen: 25 %, 50 %, 75 %, tamaño original, ajustar al ancho o quitarla. Las imágenes pegadas muy grandes se ajustan solas al ancho del mensaje.</li>
@@ -111,7 +111,12 @@ const HELP = [
     </ul>` },
   { id: 'calendar', icon: 'calendar', title: 'Calendario, contactos, tareas y Hoy', html: `
     <ul>
-      <li><b>Calendario</b> (Ctrl+2): vistas Día, Semana laboral, Semana y Mes; varios calendarios con colores; eventos y reuniones con asistentes; aceptar o rechazar convocatorias (también desde el mensaje); avisos con Posponer; botón «Unirse» para Teams, Zoom, Meet o Webex.</li>
+      <li><b>Calendario</b> (Ctrl+2): vistas Día, Semana laboral, Semana y Mes; varios calendarios con colores; eventos y reuniones con asistentes; aceptar o rechazar convocatorias (también desde el mensaje); avisos con Posponer; botón «Unirse» para Teams, Zoom, Meet o Webex, que aparece en la propia cita desde 15 minutos antes.</li>
+      <li><b>Mover y estirar citas:</b> arrastre una cita a otra hora u otro día (en Mes y en «Todo el día», a otro día). Arrastrando su borde de abajo cambia la duración. Si es una reunión con invitados, pregunta antes de enviarles la nueva hora. Las reuniones de otra persona no se pueden mover.</li>
+      <li><b>Crear arrastrando:</b> arrastre sobre un hueco libre para marcar de qué hora a qué hora; al soltar se abre «Evento nuevo». El doble clic también crea una cita.</li>
+      <li><b>Botón derecho</b> sobre un hueco o un día: evento nuevo a esa hora, de todo el día o reunión de Teams (en cuentas de Microsoft 365). Sobre una cita: abrir, editar, duplicar, unirse, responder a todos con un correo, aceptar o rechazar, y eliminar.</li>
+      <li><b>Al crear una cita:</b> <b>Repetir</b> (cada día, cada día laborable, cada semana, cada mes o cada año, con fecha de fin opcional), <b>Privado</b> (los demás solo ven que está ocupado), <b>Reunión de Teams</b> (Microsoft 365) y <b>Ver disponibilidad</b>: una rejilla con las horas ocupadas de cada invitado; pulse una franja para elegirla o «Siguiente hueco libre».</li>
+      <li><b>Escala de tiempo:</b> botones − y + junto a las vistas. El título lleva el número de semana; pulsándolo se va a cualquier fecha. Fuera del horario laboral (Configuración → Ventanas y lectura) las horas se ven sombreadas.</li>
       <li><b>Contactos</b> (Ctrl+3): lista con búsqueda, ficha, alta, edición y eliminación. Alimentan el autocompletado de direcciones.</li>
       <li><b>Tareas</b> (Ctrl+4): listas, alta rápida, completar con un clic, importancia, vencimiento y notas.</li>
       <li><b>Hoy</b> (Ctrl+5): el correo de hoy, la agenda del día y las tareas de hoy y vencidas, todo en una vista.</li>
@@ -122,6 +127,8 @@ const HELP = [
     <ul>
       <li>Botones de la barra de la izquierda: abren WhatsApp Web y Teams dentro de la aplicación, con su propio inicio de sesión.</li>
       <li>Avisos de mensajes nuevos, que se activan o desactivan en Configuración → WhatsApp / Teams.</li>
+      <li><b>Crear cita o tarea desde un mensaje:</b> botón derecho sobre un mensaje de la conversación → «Crear cita en el calendario» o «Crear tarea». El texto, quién lo envió y cuándo pasan a la cita o tarea; si el mensaje dice un día o una hora («el jueves a las 5», «mañana a las 10», «15/01 9:30»), ya va puesta. Si selecciona parte del texto antes, se usa solo esa parte.</li>
+      <li><b>Pegar archivos:</b> copie un PDF, un Word o varias fotos en el Explorador (Ctrl+C) y péguelos en la conversación (Ctrl+V), como en el navegador. También se pueden arrastrar a la conversación. Hasta 64 MB de una vez; para más, el clip 📎.</li>
     </ul>` },
   { id: 'android', icon: 'mail', title: 'Globex MailC en Android', html: `
     <ul>

@@ -370,10 +370,11 @@ svg.i.fill { fill: currentColor; stroke: none; }
 .tg-scroll { flex: 1; overflow-y: scroll; min-height: 0; }
 .tg-body { position: relative; }
 .tg-hours { position: relative; }
-.tg-hour { height: 44px; font-size: 11px; color: var(--text2); text-align: right; padding-right: 6px; transform: translateY(-7px); }
+.tg-hour { height: var(--hp, 44px); font-size: 11px; color: var(--text2); text-align: right; padding-right: 6px; transform: translateY(-7px); }
 .tg-col { position: relative; border-left: 1px solid var(--divider);
-  background-image: linear-gradient(var(--divider) 1px, transparent 1px), linear-gradient(var(--soft) 1px, transparent 1px);
-  background-size: 100% 44px, 100% 22px; }
+  background-image: linear-gradient(var(--divider) 1px, transparent 1px), linear-gradient(var(--soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--offhours) 0 var(--ws, 0px), transparent var(--ws, 0px) var(--we, 100%), var(--offhours) var(--we, 100%));
+  background-size: 100% var(--hp, 44px), 100% calc(var(--hp, 44px) / 2), 100% 100%; }
 .tg-col.weekend { background-color: var(--soft); }
 .tg-col.today { background-color: var(--brand-light); }
 .ev { position: absolute; border-radius: 4px; padding: 2px 6px 2px 8px; overflow: hidden; cursor: pointer; font-size: 12px;
@@ -1303,3 +1304,44 @@ summary.hd-chk-h::-webkit-details-marker { display: none; }
 summary.hd-chk-h::after { content: '▾'; font-size: 11px; color: var(--text3); }
 .hd-chk[open] summary.hd-chk-h::after { content: '▴'; }
 .hd-chk-m { width: 18px; height: 18px; font-size: 12px; }
+/* Calendario como Outlook/Teams (2.0.29): zoom, horario laboral, arrastrar, menú, disponibilidad */
+:root { --offhours: rgba(0,0,0,.035); }
+html.dark { --offhours: rgba(255,255,255,.035); }
+.cal-title { background: none; border: 0; padding: 2px 4px; text-align: left; color: inherit; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; border-radius: 4px; }
+.cal-title:hover { background: var(--hover); }
+.cal-zoom { display: flex; gap: 2px; margin-right: 6px; }
+.cal-zoom .ibtn { font-size: 16px; font-weight: 600; width: 28px; }
+.ev .ev-priv svg.i { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+.ev-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+.ev-join { position: absolute; right: 4px; top: 3px; display: inline-flex; align-items: center; gap: 3px; font: 600 11px/1 inherit; padding: 3px 7px; border-radius: 10px; border: 0; background: #5B5FC7; color: #fff; cursor: pointer; z-index: 2; }
+.ev-join svg.i { width: 12px; height: 12px; }
+.ev-join:hover { filter: brightness(1.1); }
+.ev.dragging, .ev-chip.dragging { opacity: .45; }
+.ev-ghost { z-index: 5; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); background: color-mix(in srgb, var(--c) 32%, var(--pane)); }
+.tg-sel { position: absolute; left: 1px; right: 4px; z-index: 4; background: color-mix(in srgb, var(--brand) 22%, transparent); border: 1px solid var(--brand); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--brand); padding: 2px 6px; pointer-events: none; }
+.tg-col, .m-cell, .ad-cell { user-select: none; -webkit-user-select: none; }
+.m-cell.drop-on, .ad-cell.drop-on { background: color-mix(in srgb, var(--brand) 14%, var(--pane)); outline: 2px dashed var(--brand); outline-offset: -2px; }
+.m-top { display: flex; align-items: center; justify-content: space-between; }
+.m-wk { font-size: 10px; color: var(--text3); padding-right: 2px; }
+/* Asistente para programación */
+#eAvailBox { border: 1px solid var(--divider); border-radius: 6px; padding: 8px 10px; background: var(--soft); }
+.av-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 13px; }
+.av-head b { margin-right: 6px; }
+.av-head .btn { margin-left: auto; }
+.av-grid { display: grid; gap: 1px; font-size: 11px; align-items: stretch; }
+.av-h { color: var(--text2); text-align: left; font-size: 10px; height: 14px; }
+.av-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; line-height: 20px; }
+.av-c { height: 20px; background: var(--pane); border-radius: 2px; cursor: pointer; }
+.av-c:hover { outline: 1px solid var(--brand); }
+.av-c.busy { background: #0F6CBD; }
+.av-c.tentative { background: repeating-linear-gradient(135deg, #0F6CBD 0 3px, #9cc3e8 3px 6px); }
+.av-c.oof { background: #8764B8; }
+.av-c.elsewhere { background: #9cc3e8; }
+.av-c.sel { box-shadow: inset 0 0 0 2px #107C10; }
+.av-c.sel:not(.busy):not(.tentative):not(.oof):not(.elsewhere) { background: color-mix(in srgb, #107C10 25%, var(--pane)); }
+.av-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; font-size: 11px; color: var(--text2); }
+.av-legend .av-c { display: inline-block; width: 14px; height: 12px; cursor: default; margin-left: 6px; }
+/* Lista de deseos en el Mac/Linux sin la carpeta de red conectada */
+.wl-connect { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; background: #FFF4CE; color: #3B3A39; font-size: 12px; margin: 8px 0; }
+.wl-connect svg.i { flex: none; color: #8A6A00; }
+.wl-connect .btn { flex: none; }

@@ -216,6 +216,39 @@ pub struct CalEvent {
     pub online_url: String,
     /// true si ya se han descargado el cuerpo y los asistentes
     pub has_details: bool,
+    /// Privado (Sensitivity = Private): los demás no ven el asunto
+    pub private: bool,
+}
+
+/// Repetición de un evento nuevo (como «Repetir» de Outlook).
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecurrenceInput {
+    /// daily | weekdays | weekly | monthly | yearly
+    pub freq: String,
+    #[serde(default = "one")]
+    pub interval: u32,
+    /// Primer día, "YYYY-MM-DD" (el del inicio del evento)
+    pub start_date: String,
+    /// "YYYY-MM-DD": hasta ese día; vacío y count = 0: sin fin
+    #[serde(default)]
+    pub until: String,
+    /// Número de repeticiones (0 = no se usa)
+    #[serde(default)]
+    pub count: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// Ocupación de una persona (asistente para programación).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct FreeBusy {
+    pub email: String,
+    /// Intervalos ocupados: (inicio, fin, estado: busy | tentative | oof | elsewhere)
+    pub busy: Vec<(i64, i64, String)>,
+    /// Si no se pudo consultar (dirección externa, sin permiso…)
+    pub error: String,
 }
 
 /// Evento creado o editado en la interfaz.
@@ -248,6 +281,15 @@ pub struct EventInput {
     /// el usuario organiza la reunión (al editar: enviar actualizaciones)
     #[serde(default = "yes")]
     pub is_organizer: bool,
+    /// Privado
+    #[serde(default)]
+    pub private: bool,
+    /// Solo al crear: serie periódica
+    #[serde(default)]
+    pub recurrence: Option<RecurrenceInput>,
+    /// Solo Microsoft 365: reunión de Teams con enlace para unirse
+    #[serde(default)]
+    pub teams: bool,
 }
 
 fn busy() -> String {

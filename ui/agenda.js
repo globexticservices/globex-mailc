@@ -50,11 +50,12 @@ async function mailToAgenda(acc, item) {
   mailToTask(acc, m, `Del correo de ${from} · ${when}\nAsunto: ${m.subject || ''}\n\n${text}`);
 }
 
-function mailToTask(acc, m, notes) {
+/** Diálogo «Tarea nueva» con asunto y notas ya puestos (desde un correo o un mensaje de chat). */
+function mailToTask(acc, m, notes, title = 'Tarea nueva desde el correo') {
   const lists = S.accounts.flatMap((a) => foldersOf(a.id, 'tasks').map((f) => ({ acc: a.id, f, label: a.label || a.email })));
   if (!lists.length) return toast('No hay ninguna lista de tareas sincronizada.', true);
   const pick = lists.find((l) => l.acc === acc && l.f.is_default) || lists.find((l) => l.acc === acc) || lists[0];
-  const due = agendaDefaultStart();
+  const due = m.due || agendaDefaultStart();
   const body = `<div class="field"><label>Lista</label><select id="mtList">${lists.map((l, i) =>
       `<option value="${i}" ${l === pick ? 'selected' : ''}>${esc(l.f.name)}${S.accounts.length > 1 ? ' — ' + esc(l.label) : ''}</option>`).join('')}</select></div>
     <div class="field"><label>Asunto</label><input type="text" id="mtSubj" value="${esc(m.subject || '')}"></div>
@@ -64,7 +65,7 @@ function mailToTask(acc, m, notes) {
         `<option value="${v}" ${(m.importance || 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Notas</label><textarea id="mtNotes" rows="8">${esc(notes)}</textarea></div>`;
-  dialog('Tarea nueva desde el correo', body, [
+  dialog(title, body, [
     {
       label: 'Guardar', primary: true, onClick: async (close, btn, ov) => {
         const subject = $('#mtSubj', ov).value.trim();

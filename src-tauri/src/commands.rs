@@ -685,13 +685,21 @@ pub async fn send_message(app: AppHandle, state: St<'_>, account: String, messag
 
 // ====================================================================== ventanas y diálogos
 #[tauri::command]
-pub async fn open_compose(app: AppHandle, mode: String, account: String, message: Option<String>, to: Option<String>) -> Res<()> {
+pub async fn open_compose(
+    app: AppHandle,
+    mode: String,
+    account: String,
+    message: Option<String>,
+    to: Option<String>,
+    subject: Option<String>,
+) -> Res<()> {
     let q = format!(
-        "compose.html?mode={}&account={}&id={}&to={}",
+        "compose.html?mode={}&account={}&id={}&to={}&subject={}",
         urlencoding::encode(&mode),
         urlencoding::encode(&account),
         urlencoding::encode(message.as_deref().unwrap_or("")),
-        urlencoding::encode(to.as_deref().unwrap_or(""))
+        urlencoding::encode(to.as_deref().unwrap_or("")),
+        urlencoding::encode(subject.as_deref().unwrap_or(""))
     );
     new_window(&app, "compose", q, "Mensaje nuevo - Globex MailC".into(), (960.0, 780.0), Some((640.0, 480.0)))
 }

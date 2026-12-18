@@ -1231,6 +1231,7 @@ document.addEventListener('contextmenu', (e) => {
 setupChrome();
 setupEvents();
 setupPim();
+setupCalPlus();
 setupWebApps();
 setupUpdates();
 if (typeof setupWishes === 'function') setupWishes();

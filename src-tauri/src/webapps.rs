@@ -113,6 +113,106 @@ const SHIM: &str = r#"(() => {
     if (u && !inside(String(u))) { out(String(u)); return null; }
     return nativeOpen.call(window, u, ...rest);
   };
+
+  // Aviso breve dentro de la página
+  window.__mailcNotice = (msg) => {
+    try {
+      const d = document.createElement('div');
+      d.textContent = msg;
+      d.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;background:#323130;color:#fff;padding:10px 16px;border-radius:6px;font:14px Segoe UI,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:80vw';
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 5000);
+    } catch (e) {}
+  };
+
+  // Clic derecho sobre un mensaje: crear una cita o una tarea en Globex MailC con su texto
+  const msgInfo = (t) => {
+    if (!t || !t.closest) return null;
+    if (t.closest('input, textarea, [contenteditable="true"], footer')) return null;
+    let text = '', from = '', when = '';
+    const bubble = t.closest('.message-in, .message-out');
+    const wa = t.closest('[data-pre-plain-text]') || (bubble && bubble.querySelector('[data-pre-plain-text]'));
+    if (wa) {
+      // WhatsApp: «[10:23, 17/12/2026] Ana: »
+      const m = (wa.getAttribute('data-pre-plain-text') || '').match(/^\[([^\]]*)\]\s*(.*?):\s*$/);
+      if (m) { when = m[1]; from = m[2]; }
+      text = (wa.querySelector('.selectable-text') || wa).innerText || '';
+    } else {
+      // Teams
+      const item = t.closest('[data-tid="chat-pane-item"], [data-tid="chat-pane-message"], [data-tid="message-body"], [role="article"]');
+      if (!item) return null;
+      const root = item.closest('[data-tid="chat-pane-item"]') || item;
+      const body = root.querySelector('[data-tid="chat-pane-message"], [data-tid="message-body-content"], [id^="content-"]') || item;
+      text = body.innerText || '';
+      const au = root.querySelector('[data-tid="message-author-name"]');
+      if (au) from = au.innerText || '';
+      const tm = root.querySelector('time[datetime]');
+      if (tm) when = tm.getAttribute('datetime') || '';
+    }
+    // Si hay texto seleccionado, se usa ese
+    const sel = String(window.getSelection ? window.getSelection() : '').trim();
+    if (sel) text = sel;
+    text = text.trim();
+    return text ? { text: text.slice(0, 4000), from: from.trim(), when } : null;
+  };
+  let menu = null;
+  const closeMenu = () => { if (menu) { menu.remove(); menu = null; } };
+  document.addEventListener('contextmenu', (e) => {
+    closeMenu();
+    const info = msgInfo(e.target);
+    if (!info) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    menu = document.createElement('div');
+    menu.style.cssText = 'position:fixed;z-index:2147483647;background:#fff;color:#242424;border:1px solid #d1d1d1;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px;font:14px Segoe UI,system-ui,sans-serif;min-width:240px';
+    const item = (label, fn) => {
+      const d = document.createElement('div');
+      d.textContent = label;
+      d.style.cssText = 'padding:7px 12px;border-radius:4px;cursor:pointer;white-space:nowrap';
+      d.onmouseenter = () => { d.style.background = '#f0f0f0'; };
+      d.onmouseleave = () => { d.style.background = ''; };
+      d.onmousedown = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      d.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); closeMenu(); fn(); };
+      menu.appendChild(d);
+    };
+    item('📅  Crear cita en el calendario', () => send({ ag: 'event', x: info.text, f: info.from, d: info.when }));
+    item('✅  Crear tarea', () => send({ ag: 'task', x: info.text, f: info.from, d: info.when }));
+    item('📋  Copiar el texto', () => { try { navigator.clipboard.writeText(info.text); } catch (x) {} });
+    document.body.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(e.clientX, innerWidth - r.width - 6)) + 'px';
+    menu.style.top = Math.max(4, Math.min(e.clientY, innerHeight - r.height - 6)) + 'px';
+  }, true);
+  document.addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); }, true);
+  window.addEventListener('blur', closeMenu);
+
+  // Pegar archivos copiados en el Explorador o el Finder: el visor solo entrega a la página las
+  // imágenes del portapapeles. Si el pegado no trae archivos, la aplicación mira si hay archivos
+  // copiados y los entrega con __mailcPasteFiles, como si se hubieran pegado.
+  let pasteTarget = null;
+  document.addEventListener('paste', (e) => {
+    if (!e.isTrusted) return;
+    const dt = e.clipboardData;
+    if (dt && dt.files && dt.files.length) return;
+    pasteTarget = e.target;
+    send({ paste: 1 });
+  }, true);
+  window.__mailcPasteFiles = (files) => {
+    if (!files || !files.length) return;
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    const t = pasteTarget && document.contains(pasteTarget) ? pasteTarget : (document.activeElement || document.body);
+    let done = false;
+    try { done = !t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); } catch (x) {}
+    if (!done) {
+      // Si la página no atendió el pegado, se sueltan sobre la conversación
+      const zone = document.querySelector('#main') || t;
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        try { zone.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })); } catch (x) {}
+      }
+    }
+  };
 })();"#;
 
 /// WhatsApp: chat con mensajes sin leer más arriba de la lista (nombre y último mensaje), para el
@@ -197,6 +297,10 @@ struct WebMessage {
 enum TitleMsg {
     Notify(String, String),
     Open(String),
+    /// Crear una cita («event») o una tarea («task») con el texto de un mensaje del chat
+    Agenda { kind: String, text: String, from: String, when: String },
+    /// El usuario ha pegado algo sin archivos: mirar si hay archivos copiados en el portapapeles
+    Paste,
 }
 
 fn parse_title(title: &str) -> Option<TitleMsg> {
@@ -205,7 +309,171 @@ fn parse_title(title: &str) -> Option<TitleMsg> {
     if let Some(u) = v["u"].as_str() {
         return Some(TitleMsg::Open(u.to_string()));
     }
+    if v["paste"].as_i64().is_some() {
+        return Some(TitleMsg::Paste);
+    }
+    if let Some(k) = v["ag"].as_str() {
+        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        return Some(TitleMsg::Agenda { kind: if k == "task" { "task".into() } else { "event".into() }, text: s("x"), from: s("f"), when: s("d") });
+    }
     Some(TitleMsg::Notify(v["t"].as_str().unwrap_or("").to_string(), v["b"].as_str().unwrap_or("").to_string()))
+}
+
+/// Archivos copiados (Ctrl+C) en el Explorador de Windows: formato CF_HDROP del portapapeles.
+#[cfg(windows)]
+fn clipboard_files() -> Vec<std::path::PathBuf> {
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard};
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+    const CF_HDROP: u32 = 15;
+    let mut out = vec![];
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP).is_err() {
+            return out;
+        }
+        // Otro programa puede tener el portapapeles abierto un instante
+        let mut opened = false;
+        for _ in 0..6 {
+            if OpenClipboard(None).is_ok() {
+                opened = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        if !opened {
+            return out;
+        }
+        if let Ok(h) = GetClipboardData(CF_HDROP) {
+            let drop = HDROP(h.0);
+            let n = DragQueryFileW(drop, u32::MAX, None);
+            for i in 0..n {
+                let len = DragQueryFileW(drop, i, None) as usize;
+                let mut buf = vec![0u16; len + 1];
+                let got = DragQueryFileW(drop, i, Some(&mut buf)) as usize;
+                out.push(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..got.min(len)])));
+            }
+        }
+        let _ = CloseClipboard();
+    }
+    out
+}
+
+/// Archivos copiados en el Finder (URL de archivo en el portapapeles), con JavaScript for Automation.
+#[cfg(target_os = "macos")]
+fn clipboard_files() -> Vec<std::path::PathBuf> {
+    const JXA: &str = "ObjC.import('AppKit'); const pb = $.NSPasteboard.generalPasteboard; \
+        const urls = pb.readObjectsForClassesOptions($([$.NSURL]), $.NSDictionary.dictionary); const out = []; \
+        for (let i = 0; i < urls.count; i++) { const u = urls.objectAtIndex(i); if (u.isFileURL) out.push(ObjC.unwrap(u.path)); } out.join('\\n');";
+    std::process::Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", JXA])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(str::trim).filter(|l| l.starts_with('/')).map(std::path::PathBuf::from).collect())
+        .unwrap_or_default()
+}
+
+/// Archivos copiados en el gestor de archivos (text/uri-list), con wl-paste (Wayland) o xclip (X11).
+#[cfg(target_os = "linux")]
+fn clipboard_files() -> Vec<std::path::PathBuf> {
+    let tries: [(&str, &[&str]); 2] =
+        [("wl-paste", &["--no-newline", "--type", "text/uri-list"]), ("xclip", &["-selection", "clipboard", "-t", "text/uri-list", "-o"])];
+    for (cmd, args) in tries {
+        if let Ok(o) = std::process::Command::new(cmd).args(args).output() {
+            let list: Vec<_> = String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.trim().strip_prefix("file://"))
+                .map(|p| std::path::PathBuf::from(percent_decode(p)))
+                .collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+    }
+    vec![]
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn clipboard_files() -> Vec<std::path::PathBuf> {
+    vec![]
+}
+
+/// Tipo MIME por la extensión (WhatsApp y Teams deciden con él cómo mostrar el archivo).
+fn mime_of(p: &std::path::Path) -> &'static str {
+    match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
+        "pdf" => "application/pdf",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mp3" => "audio/mpeg",
+        "ogg" | "opus" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "wav" => "audio/wav",
+        "zip" => "application/zip",
+        "rar" => "application/vnd.rar",
+        "7z" => "application/x-7z-compressed",
+        "txt" | "log" => "text/plain",
+        "csv" => "text/csv",
+        "xml" => "application/xml",
+        "eml" => "message/rfc822",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Máximo que se entrega pegando (el archivo pasa a la página codificado en base64).
+const PASTE_MAX: u64 = 64 * 1024 * 1024;
+
+/// Entrega a la página los archivos copiados en el portapapeles, como si se hubieran pegado.
+fn paste_files(app: &AppHandle, id: &'static str) {
+    use base64::Engine;
+    let files = clipboard_files();
+    if files.is_empty() {
+        return;
+    }
+    let Some(w) = app.get_webview(id) else { return };
+    let notice = |msg: &str| {
+        let _ = w.eval(format!("window.__mailcNotice && window.__mailcNotice({})", serde_json::to_string(msg).unwrap_or_default()));
+    };
+    let mut total = 0u64;
+    let mut list = vec![];
+    let mut dirs = 0;
+    for p in files.iter().take(30) {
+        let Ok(meta) = std::fs::metadata(p) else { continue };
+        if meta.is_dir() {
+            dirs += 1;
+            continue;
+        }
+        total += meta.len();
+        if total > PASTE_MAX {
+            return notice("Lo copiado ocupa más de 64 MB: para enviarlo, use el clip (📎) de la conversación.");
+        }
+        let Ok(bytes) = std::fs::read(p) else { continue };
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "archivo".into());
+        list.push(serde_json::json!([name, mime_of(p), base64::engine::general_purpose::STANDARD.encode(bytes)]));
+    }
+    if list.is_empty() {
+        if dirs > 0 {
+            notice("Las carpetas no se pueden pegar: copie los archivos que hay dentro.");
+        }
+        return;
+    }
+    let js = format!(
+        "(() => {{ try {{ const list = {}; const files = list.map(([n, m, b]) => {{ const s = atob(b); const u = new Uint8Array(s.length); \
+         for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new File([u], n, {{ type: m }}); }}); \
+         window.__mailcPasteFiles && window.__mailcPasteFiles(files); }} catch (e) {{}} }})()",
+        serde_json::Value::Array(list)
+    );
+    let _ = w.eval(js);
 }
 
 type Res<T> = Result<T, String>;
@@ -314,6 +582,8 @@ pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64,
                 NewWindowResponse::Deny
             })
             .initialization_script(shim_for(def))
+            // Sin esto Tauri se queda con los archivos que se arrastran y la página no los recibe
+            .disable_drag_drop_handler()
             .on_document_title_changed(move |_, t| match parse_title(&t) {
                 Some(TitleMsg::Notify(t, b)) => {
                     mark_notified(id);
@@ -323,6 +593,13 @@ pub async fn webapp_show(app: AppHandle, id: String, x: f64, y: f64, width: f64,
                     if let Ok(u) = u.parse::<Url>() {
                         open_outside(&title, &u);
                     }
+                }
+                Some(TitleMsg::Agenda { kind, text, from, when }) => {
+                    let _ = title.emit("webapp-agenda", serde_json::json!({ "app": id, "kind": kind, "text": text, "from": from, "when": when }));
+                }
+                Some(TitleMsg::Paste) => {
+                    let a = title.clone();
+                    std::thread::spawn(move || paste_files(&a, id));
                 }
                 None if !t.starts_with(MARK) => {
                     let n = unread_from_title(&t);
@@ -429,6 +706,12 @@ mod tests {
         let t = format!("{MARK}{}", r#"{"u":"https://ejemplo.es/a"}"#);
         assert_eq!(parse_title(&t), Some(TitleMsg::Open("https://ejemplo.es/a".into())));
         assert_eq!(parse_title("(2) WhatsApp"), None);
+        assert_eq!(parse_title(&format!("{MARK}{}", r#"{"paste":1}"#)), Some(TitleMsg::Paste));
+        assert_eq!(
+            parse_title(&format!("{MARK}{}", r#"{"ag":"task","x":"Llamar a Luis","f":"Ana","d":"10:23, 17/12/2026"}"#)),
+            Some(TitleMsg::Agenda { kind: "task".into(), text: "Llamar a Luis".into(), from: "Ana".into(), when: "10:23, 17/12/2026".into() })
+        );
+        assert_eq!(mime_of(std::path::Path::new("C:/x/Factura 12.PDF")), "application/pdf");
         assert_eq!(percent_decode("ana%40acme.com"), "ana@acme.com");
         assert_eq!(percent_decode("a%4"), "a%4");
         for a in APPS {

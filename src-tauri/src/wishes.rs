@@ -16,6 +16,62 @@ type Res<T> = Result<T, String>;
 /// Carpeta de red (ruta completa: funciona aunque el equipo no tenga la unidad Z: conectada) y, de reserva, la unidad Z:.
 pub const FOLDERS: [&str; 2] = [r"\\globex.local\dfs\GLOBEX\TECNICO DPTO\deseosmailc", r"Z:\TECNICO DPTO\deseosmailc"];
 
+/// Recurso de red para conectarse desde el Mac o Linux (Finder → Ir → Conectarse al servidor).
+pub const SMB_URL: &str = "smb://globex.local/dfs/GLOBEX";
+
+/// Carpetas donde probar a escribir. En Windows, las rutas de red. En el Mac y en Linux no existen
+/// las rutas \\servidor ni Z:: se busca el recurso entre los volúmenes conectados (/Volumes en el Mac;
+/// gvfs, /mnt y /media en Linux), sea cual sea el punto por el que se montó (dfs, GLOBEX o TECNICO DPTO).
+fn folders() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return FOLDERS.iter().map(PathBuf::from).collect();
+    }
+    let mut roots: Vec<PathBuf> = vec![PathBuf::from("/Volumes"), PathBuf::from("/mnt"), PathBuf::from("/media")];
+    if let Ok(user) = std::env::var("USER") {
+        roots.push(PathBuf::from("/media").join(&user));
+        roots.push(PathBuf::from("/run/media").join(&user));
+    }
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        roots.push(PathBuf::from(dir).join("gvfs"));
+    }
+    find_share(&roots)
+}
+
+/// Dentro de cada volumen montado, la carpeta «TECNICO DPTO» (directa o bajo GLOBEX o dfs/GLOBEX).
+fn find_share(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for root in roots {
+        let Ok(rd) = std::fs::read_dir(root) else { continue };
+        for vol in rd.flatten().map(|e| e.path()) {
+            let tries = [vol.clone(), vol.join("TECNICO DPTO"), vol.join("GLOBEX").join("TECNICO DPTO"), vol.join("dfs").join("GLOBEX").join("TECNICO DPTO")];
+            for t in tries {
+                if t.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("TECNICO DPTO")) && t.is_dir() {
+                    let d = t.join("deseosmailc");
+                    if !out.contains(&d) {
+                        out.push(d);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Usuario y nombre del equipo (en Windows, USERNAME y COMPUTERNAME; en el Mac y Linux, USER y el
+/// nombre del equipo).
+fn who() -> (String, String) {
+    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
+    let mut computer = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
+    if computer.is_empty() {
+        #[cfg(target_os = "macos")]
+        let cmd = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output();
+        #[cfg(not(target_os = "macos"))]
+        let cmd = std::process::Command::new("hostname").output();
+        computer = cmd.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    }
+    (user, computer)
+}
+
 /// Evita que dos envíos a la vez se pisen el archivo local.
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -121,14 +177,34 @@ fn folder_display() -> &'static str {
 
 /// Prueba cada ruta de la carpeta de red hasta que una funcione.
 fn write_any(w: &Wish) -> Res<String> {
+    let list = folders();
+    if list.is_empty() {
+        return Err(format!(
+            "No se encuentra la carpeta de red. Conéctese a {SMB_URL} (en el Finder: Ir → Conectarse al servidor) y el deseo se enviará solo."
+        ));
+    }
     let mut last = String::new();
-    for f in FOLDERS {
-        match write_remote(Path::new(f), w) {
+    for f in list {
+        match write_remote(&f, w) {
             Ok(n) => return Ok(n),
             Err(e) => last = e,
         }
     }
     Err(last)
+}
+
+/// Abre la conexión a la carpeta de red (Mac y Linux): el sistema pide usuario y contraseña la
+/// primera vez y la monta; después los deseos pendientes se envían solos.
+#[tauri::command]
+pub fn wish_connect(app: AppHandle) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(SMB_URL, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// ¿Hace falta conectarse a mano a la carpeta de red? (Mac y Linux, si no está montada)
+#[tauri::command]
+pub fn wish_needs_connect() -> bool {
+    !cfg!(windows) && folders().is_empty()
 }
 
 #[derive(Serialize)]
@@ -148,6 +224,7 @@ pub async fn wish_submit(app: AppHandle, kind: String, text: String) -> Res<Wish
     if text.chars().count() > 10_000 {
         return Err("El texto es demasiado largo (máximo 10 000 caracteres).".into());
     }
+    let (user, computer) = who();
     let mut w = Wish {
         id: uuid::Uuid::new_v4().simple().to_string(),
         created: chrono::Utc::now().timestamp(),
@@ -156,8 +233,8 @@ pub async fn wish_submit(app: AppHandle, kind: String, text: String) -> Res<Wish
             _ => "mejora".into(),
         },
         text,
-        user: std::env::var("USERNAME").unwrap_or_default(),
-        computer: std::env::var("COMPUTERNAME").unwrap_or_default(),
+        user,
+        computer,
         version: app.package_info().version.to_string(),
         sent: false,
         file: String::new(),
@@ -254,5 +331,20 @@ mod tests {
         assert_eq!(write_remote(&dir, &w).unwrap(), n);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn busca_la_carpeta_en_los_volumenes_montados() {
+        // Como /Volumes del Mac: montado por dfs, por GLOBEX o directamente TECNICO DPTO
+        let root = std::env::temp_dir().join(format!("volumes-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("dfs").join("GLOBEX").join("TECNICO DPTO")).unwrap();
+        std::fs::create_dir_all(root.join("GLOBEX").join("TECNICO DPTO")).unwrap();
+        std::fs::create_dir_all(root.join("TECNICO DPTO")).unwrap();
+        std::fs::create_dir_all(root.join("Macintosh HD").join("Users")).unwrap();
+        let found = find_share(&[root.clone(), root.join("no-existe")]);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found.iter().all(|p| p.ends_with("TECNICO DPTO/deseosmailc") || p.ends_with(r"TECNICO DPTO\deseosmailc")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

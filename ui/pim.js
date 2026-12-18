@@ -3,7 +3,17 @@
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const CAL_COLORS = ['#0F6CBD', '#C239B3', '#0B6A0B', '#CA5010', '#8764B8', '#038387', '#C50F1F', '#986F0B', '#4F6BED', '#7A7574'];
-const HOUR_PX = 44;
+// Altura de una hora en las vistas Día/Semana (zoom de la escala de tiempo, como en Outlook)
+const HOUR_STEPS = [32, 44, 60, 88];
+let HOUR_PX = HOUR_STEPS.includes(+localStorage.getItem('calHourPx')) ? +localStorage.getItem('calHourPx') : 44;
+/** Horario laboral (Configuración): fuera de él las horas se ven sombreadas. */
+const calWorkHours = () => [+(localStorage.getItem('calWorkStart') ?? 8), +(localStorage.getItem('calWorkEnd') ?? 18)];
+/** Número de semana ISO (lunes a domingo), como el que muestra Outlook. */
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
 
 const PM = {
   mod: 'mail',
@@ -231,6 +241,19 @@ function pimCommand(c) {
       return editEvent(null, { start: s, end: new Date(s.getTime() + 3600000), allDay: false });
     }
     case 'today': cal.date = startOfDay(new Date()); cal.mini = null; return loadEvents();
+    case 'goto': return calGotoDate();
+    case 'zoomIn': case 'zoomOut': {
+      const i = HOUR_STEPS.indexOf(HOUR_PX) + (c === 'zoomIn' ? 1 : -1);
+      if (i < 0 || i >= HOUR_STEPS.length) return;
+      // Se conserva la hora que estaba arriba
+      const sc = $('.tg-scroll');
+      const topHour = sc ? sc.scrollTop / HOUR_PX : null;
+      HOUR_PX = HOUR_STEPS[i];
+      localStorage.setItem('calHourPx', HOUR_PX);
+      renderCalendar();
+      if (topHour !== null && $('.tg-scroll')) $('.tg-scroll').scrollTop = topHour * HOUR_PX;
+      return;
+    }
     case 'prev': case 'next': {
       const dir = c === 'next' ? 1 : -1;
       const d = cal.date;
@@ -376,9 +399,10 @@ function calTitle() {
   const e = addDays(e0, -1);
   if (PM.cal.view === 'day') return dayLong(s);
   if (PM.cal.view === 'month') { const d = PM.cal.date; return `${MESES[d.getMonth()]} de ${d.getFullYear()}`; }
-  if (s.getMonth() === e.getMonth()) return `${s.getDate()}–${e.getDate()} de ${MESES[s.getMonth()]} de ${s.getFullYear()}`;
-  if (s.getFullYear() === e.getFullYear()) return `${s.getDate()} de ${MESES[s.getMonth()]} – ${e.getDate()} de ${MESES[e.getMonth()]} de ${e.getFullYear()}`;
-  return `${s.getDate()} de ${MESES[s.getMonth()]} de ${s.getFullYear()} – ${e.getDate()} de ${MESES[e.getMonth()]} de ${e.getFullYear()}`;
+  const wk = ` · semana ${isoWeek(s)}`;
+  if (s.getMonth() === e.getMonth()) return `${s.getDate()}–${e.getDate()} de ${MESES[s.getMonth()]} de ${s.getFullYear()}${wk}`;
+  if (s.getFullYear() === e.getFullYear()) return `${s.getDate()} de ${MESES[s.getMonth()]} – ${e.getDate()} de ${MESES[e.getMonth()]} de ${e.getFullYear()}${wk}`;
+  return `${s.getDate()} de ${MESES[s.getMonth()]} de ${s.getFullYear()} – ${e.getDate()} de ${MESES[e.getMonth()]} de ${e.getFullYear()}${wk}`;
 }
 
 async function loadEvents() {
@@ -410,15 +434,16 @@ function renderCalendar() {
     <button class="btn sm" data-act="today">Hoy</button>
     <button class="ibtn" data-act="prev" title="Anterior">${icon('chevleft')}</button>
     <button class="ibtn" data-act="next" title="Siguiente">${icon('chevright')}</button>
-    <div class="cal-title">${esc(calTitle())}</div>
+    <button class="cal-title" data-act="goto" title="Ir a una fecha">${esc(calTitle())}</button>
     ${PM.cal.online ? `<span class="cal-online" title="Este periodo está fuera de la caché: se ha consultado al servidor">${icon('cloud')} En el servidor</span>` : ''}
+    ${view !== 'month' ? `<div class="cal-zoom" title="Escala de tiempo"><button class="ibtn" data-act="zoomOut" title="Reducir la escala de tiempo" ${HOUR_PX === HOUR_STEPS[0] ? 'disabled' : ''}>−</button><button class="ibtn" data-act="zoomIn" title="Ampliar la escala de tiempo" ${HOUR_PX === HOUR_STEPS.at(-1) ? 'disabled' : ''}>+</button></div>` : ''}
     <div class="seg sm">${[['day', 'Día'], ['workweek', 'Semana laboral'], ['week', 'Semana'], ['month', 'Mes']]
       .map(([v, l]) => `<button data-view="${v}" class="${view === v ? 'active' : ''}">${l}</button>`).join('')}</div>
   </div>`;
   main.innerHTML = `<div class="cal pane">${head}${view === 'month' ? monthHtml() : timeGridHtml()}</div>`;
   const sc = $('.tg-scroll', main);
   if (sc) {
-    sc.scrollTop = keepScroll ?? 8 * HOUR_PX - 4;
+    sc.scrollTop = keepScroll ?? calWorkHours()[0] * HOUR_PX - 4;
     // Las cabeceras dejan el hueco de la barra de desplazamiento para que las columnas coincidan
     const sb = sc.offsetWidth - sc.clientWidth;
     $$('.tg-top, .tg-allday', main).forEach((x) => (x.style.paddingRight = sb + 'px'));
@@ -465,10 +490,13 @@ function timeGridHtml() {
       const top = ((ss - ds) / 3600) * HOUR_PX;
       const h = Math.max(((ee - ss) / 3600) * HOUR_PX - 2, 18);
       const st = tsDate(ev.start), en = tsDate(ev.end);
+      // «Unirse» en las reuniones en línea desde 15 minutos antes hasta que terminan (como Teams)
+      const now = Date.now() / 1000;
+      const join = ev.online_url && now >= ev.start - 900 && now < ev.end ? `<button class="ev-join" data-join="${i}" title="Unirse a la reunión">${icon('video')} Unirse</button>` : '';
       return `<div class="ev ${evClasses(ev)} ${h < 36 ? 'short' : ''}" data-ev="${i}" style="top:${top}px;height:${h}px;left:calc(${(col / n) * 100}% + 1px);width:calc(${100 / n}% - 4px);--c:${ev._color}"
-        title="${esc(`${ev.subject}\n${hm(st)} – ${hm(en)}${ev.location ? '\n' + ev.location : ''}`)}">
-        <b>${esc(ev.subject || '(sin asunto)')}</b>${h >= 36 ? `<span>${hm(st)} – ${hm(en)}</span>` : ''}${ev.location && h >= 52 ? `<span>${esc(ev.location)}</span>` : ''}
-        ${ev.is_recurring ? `<i class="rec">${icon('repeat')}</i>` : ''}</div>`;
+        title="${esc(`${ev.subject}\n${hm(st)} – ${hm(en)}${ev.location ? '\n' + ev.location : ''}${ev.private ? '\nPrivado' : ''}`)}">
+        <b>${ev.private ? `<i class="ev-priv" title="Privado">${icon('shield')}</i>` : ''}${esc(ev.subject || '(sin asunto)')}</b>${h >= 36 ? `<span>${hm(st)} – ${hm(en)}</span>` : ''}${ev.location && h >= 52 ? `<span>${esc(ev.location)}</span>` : ''}
+        ${join}${ev.is_recurring ? `<i class="rec">${icon('repeat')}</i>` : ''}${ev.end <= de ? '<i class="ev-grip" title="Arrastre para cambiar la duración"></i>' : ''}</div>`;
     }).join('');
     return `<div class="tg-col ${sameDay(d, today) ? 'today' : ''} ${d.getDay() % 6 === 0 ? 'weekend' : ''}" data-date="${ymd(d)}">${blocks}</div>`;
   }).join('');
@@ -477,7 +505,8 @@ function timeGridHtml() {
   const heads = days.map((d) => `<div class="tg-dh ${sameDay(d, today) ? 'today' : ''}" data-goto="${ymd(d)}">
     <span class="num">${d.getDate()}</span><span>${DIAS_L[d.getDay()]}</span></div>`).join('');
   const cs = `grid-template-columns: 52px repeat(${days.length}, 1fr)`;
-  return `<div class="tg">
+  const [ws, we] = calWorkHours();
+  return `<div class="tg" style="--hp:${HOUR_PX}px;--ws:${ws * HOUR_PX}px;--we:${we * HOUR_PX}px">
     <div class="tg-top" style="${cs}"><div></div>${heads}</div>
     <div class="tg-allday" style="${cs}"><div class="tg-adl">Todo el día</div>${allday}</div>
     <div class="tg-scroll"><div class="tg-body" style="${cs};height:${24 * HOUR_PX}px"><div class="tg-hours">${hours}</div>${cols}</div></div>
@@ -528,8 +557,9 @@ function monthHtml() {
       return `<div class="ev-chip ${isAllDayLike(ev) ? '' : 'timed'} ${evClasses(ev)}" data-ev="${idx}" style="--c:${ev._color}" title="${esc(ev.subject)}">${t}${esc(ev.subject || '(sin asunto)')}</div>`;
     }).join('');
     const more = list.length > 3 ? `<div class="more" data-goto="${ymd(d)}">${list.length - 3} más</div>` : '';
+    const wk = i % 7 === 0 ? `<span class="m-wk" title="Semana ${isoWeek(d)}">S${isoWeek(d)}</span>` : '';
     cells += `<div class="m-cell ${d.getMonth() !== m ? 'other' : ''} ${sameDay(d, today) ? 'today' : ''}" data-date="${ymd(d)}">
-      <div class="m-num" data-goto="${ymd(d)}">${d.getDate() === 1 ? `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}` : d.getDate()}</div>${shown}${more}</div>`;
+      <div class="m-top"><div class="m-num" data-goto="${ymd(d)}">${d.getDate() === 1 ? `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}` : d.getDate()}</div>${wk}</div>${shown}${more}</div>`;
   }
   return `<div class="month"><div class="m-dows">${DIAS_L.slice(1).concat(DIAS_L[0]).map((x) => `<div>${x}</div>`).join('')}</div>
     <div class="m-grid">${cells}</div></div>`;
@@ -555,6 +585,13 @@ async function runCalSearch(q) {
 
 // ---------------------------------------------------------------- interacción
 function onMainClick(e) {
+  // Al terminar de arrastrar una cita no se abre
+  if (PM.mod === 'calendar' && calDragJustEnded()) return;
+  const join = e.target.closest('[data-join]');
+  if (join && PM.mod === 'calendar') {
+    const ev = PM.cal.events[+join.dataset.join];
+    return invoke('open_url', { url: ev.online_url }).catch((x) => toast(String(x), true));
+  }
   const act = e.target.closest('[data-act]');
   if (act) {
     if (act.dataset.act === 'closeSearch') return clearSearch();
@@ -627,6 +664,7 @@ async function showEvent(summary) {
     ${ev.online_url ? `<div class="ep-row">${icon('video')}<button class="btn primary sm" id="epJoin">Unirse a la reunión</button></div>` : ''}
     <div class="ep-row">${icon('calendar')}<span>${esc(calName(ev._acc, ev.calendar_id) || 'Calendario')} · ${esc(accLabel(ev._acc))}</span></div>
     ${ev.reminder != null ? `<div class="ep-row">${icon('bell')}<span>Aviso ${esc(reminderLabel(ev.reminder).toLowerCase())}</span></div>` : ''}
+    ${ev.private ? `<div class="ep-row">${icon('shield')}<span>Privado: los demás solo ven que está ocupado</span></div>` : ''}
     ${ev.is_meeting ? `<div class="ep-row">${icon('people')}<div class="ep-people">
       ${ev.organizer?.email || ev.organizer?.name ? `<div>${avatarHtml(ev.organizer, 'sm')}<span>${esc(display(ev.organizer))}<small>Organizador</small></span></div>` : ''}
       ${att.map((a) => { const [ic, cls] = ATT_ICON[a.response] || ATT_ICON.none; return `<div>${avatarHtml(a, 'sm')}<span>${esc(display(a))}
@@ -642,6 +680,8 @@ async function showEvent(summary) {
     }
   }
   buttons.push({ label: 'Editar', primary: organizer, onClick: (close) => { close(); editEvent(ev); } });
+  buttons.push({ label: 'Duplicar', onClick: (close) => { close(); duplicateEvent(ev); } });
+  if (ev.is_meeting) buttons.push({ label: 'Responder a todos', onClick: (close) => { close(); mailAttendees(ev); } });
   buttons.push({ label: 'Eliminar', onClick: async (close) => { if (await deleteEvent(ev)) close(); } });
   buttons.push({ label: 'Cerrar', value: null });
   dialog(ev.subject || '(sin asunto)', body, buttons, 600);
@@ -700,8 +740,11 @@ function editEvent(ev, def = {}) {
   let end = ev ? tsDate(ev.end) : def.end;
   const allDay = ev ? ev.all_day : !!def.allDay;
   const endShown = allDay ? addDays(end, -1) : end;
-  const toList = (kind) => (ev?.attendees || []).filter((a) => a.kind === kind).map((a) => full(a)).join('; ') + ((ev?.attendees || []).some((a) => a.kind === kind) ? '; ' : '');
-  const reminder = ev ? ev.reminder : 15;
+  const toList = (kind) => {
+    if (!ev) return (kind === 'required' ? def.req : def.opt) || '';
+    return (ev.attendees || []).filter((a) => a.kind === kind).map((a) => full(a)).join('; ') + ((ev.attendees || []).some((a) => a.kind === kind) ? '; ' : '');
+  };
+  const reminder = ev ? ev.reminder : def.reminder !== undefined ? def.reminder : 15;
   const groups = S.accounts.map((a) => {
     const list = cals.filter((c) => c.acc === a.id);
     return list.length ? `<optgroup label="${esc(a.label || a.email)}">${list.map((c) =>
@@ -712,14 +755,21 @@ function editEvent(ev, def = {}) {
     <div class="ef-row"><label>Título</label><input type="text" id="eSubj" value="${esc(ev?.subject || def.subject || '')}" placeholder="Agregar un título" ${organizer ? '' : 'disabled'}></div>
     <div class="ef-row ac"><label>Obligatorios</label><input type="text" id="eReq" value="${esc(toList('required'))}" placeholder="Invitar a asistentes (opcional)" ${organizer ? '' : 'disabled'} autocomplete="off"></div>
     <div class="ef-row ac"><label>Opcionales</label><input type="text" id="eOpt" value="${esc(toList('optional'))}" ${organizer ? '' : 'disabled'} autocomplete="off"></div>
+    ${organizer ? `<div class="ef-row"><span></span><div class="ef-time"><button class="btn sm" id="eAvail" type="button" title="Asistente para programación: cuándo están libres los asistentes">${icon('people')} Ver disponibilidad</button></div></div>
+    <div id="eAvailBox" class="hidden"></div>` : ''}
     <div class="ef-row"><label>Inicio</label><div class="ef-time">
       <input type="date" id="eSD" value="${ymd(start)}"><input type="time" id="eST" step="900" value="${pad(start.getHours())}:${pad(start.getMinutes())}">
       <label class="check"><input type="checkbox" id="eAll" ${allDay ? 'checked' : ''}> Todo el día</label></div></div>
     <div class="ef-row"><label>Fin</label><div class="ef-time">
       <input type="date" id="eED" value="${ymd(endShown)}"><input type="time" id="eET" step="900" value="${pad(end.getHours())}:${pad(end.getMinutes())}"></div></div>
-    <div class="ef-row"><label>Ubicación</label><input type="text" id="eLoc" value="${esc(ev?.location || '')}" placeholder="Agregar una ubicación" ${organizer ? '' : 'disabled'}></div>
+    ${!ev ? `<div class="ef-row"><label>Repetir</label><div class="ef-time"><select id="eRep"></select>
+      <span id="eRepEnd" class="ef-time hidden"><span class="ef-lbl">hasta</span><input type="date" id="eUntil" title="Último día (vacío: sin fin)"></span></div></div>` : ''}
+    <div class="ef-row"><label>Ubicación</label><input type="text" id="eLoc" value="${esc(ev?.location || def.location || '')}" placeholder="Agregar una ubicación" ${organizer ? '' : 'disabled'}></div>
+    <div class="ef-row"><span></span><div class="ef-time">
+      <label class="check" title="Los demás solo ven que está ocupado, no el asunto ni los detalles"><input type="checkbox" id="ePriv" ${(ev ? ev.private : def.private) ? 'checked' : ''} ${organizer ? '' : 'disabled'}> ${icon('shield')} Privado</label>
+      <label class="check hidden" id="eTeamsL" title="Crea el enlace para unirse a la reunión en Microsoft Teams"><input type="checkbox" id="eTeams" ${ev?.online_url ? 'checked disabled' : ''}> ${icon('teams')} Reunión de Teams</label></div></div>
     <div class="ef-row"><label>Mostrar como</label><div class="ef-time">
-      <select id="eShow">${SHOW_AS.map(([v, l]) => `<option value="${v}" ${(ev?.show_as || 'busy') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select id="eShow">${SHOW_AS.map(([v, l]) => `<option value="${v}" ${(ev?.show_as || def.show_as || 'busy') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="ef-lbl">${icon('bell')}</span>
       <select id="eRem">${REMINDERS.map(([v, l]) => `<option value="${v ?? ''}" ${v === reminder ? 'selected' : ''}>${l}</option>`).join('')}
         ${reminder != null && !REMINDERS.some(([v]) => v === reminder) ? `<option value="${reminder}" selected>${reminderLabel(reminder)}</option>` : ''}</select></div></div>
@@ -763,7 +813,16 @@ function editEvent(ev, def = {}) {
       show_as: $('#eShow', ov).value,
       reminder: rem === '' ? null : +rem,
       is_organizer: organizer,
+      private: $('#ePriv', ov).checked,
+      teams: !$('#eTeamsL', ov).classList.contains('hidden') && $('#eTeams', ov).checked && !$('#eTeams', ov).disabled,
+      recurrence: null,
     };
+    const rep = $('#eRep', ov)?.value;
+    if (rep && rep !== 'none') {
+      const until = $('#eUntil', ov).value;
+      if (until && fromYmd(until) < startOfDay(s)) return err('La repetición debe terminar después del primer día.');
+      input.recurrence = { freq: rep, interval: 1, start_date: ymd(s), until, count: 0 };
+    }
     btn.disabled = true;
     err('');
     try {
@@ -806,6 +865,43 @@ function editEvent(ev, def = {}) {
   };
   $('#eSD', ov).addEventListener('change', shift);
   $('#eST', ov).addEventListener('change', shift);
+  // «Repetir»: los textos dependen del día de inicio («Cada semana el jueves»…)
+  const rep = $('#eRep', ov);
+  if (rep) {
+    const fill = () => {
+      const d = fromYmd($('#eSD', ov).value || ymd(start));
+      const cur = rep.value || 'none';
+      rep.innerHTML = [['none', 'No se repite'], ['daily', 'Cada día'], ['weekdays', 'Cada día laborable (lunes a viernes)'],
+        ['weekly', `Cada semana el ${DIAS_L[d.getDay()].toLowerCase()}`], ['monthly', `Cada mes el día ${d.getDate()}`],
+        ['yearly', `Cada año el ${d.getDate()} de ${MESES[d.getMonth()]}`]].map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
+      $('#eRepEnd', ov).classList.toggle('hidden', rep.value === 'none');
+    };
+    fill();
+    rep.addEventListener('change', fill);
+    $('#eSD', ov).addEventListener('change', fill);
+  }
+  // Reunión de Teams: solo en cuentas de Microsoft 365 (Exchange Server no la crea)
+  const teamsVis = () => {
+    const c = cals[+$('#eCal', ov).value];
+    const acc = S.accounts.find((a) => a.id === c?.acc);
+    $('#eTeamsL', ov).classList.toggle('hidden', !organizer || acc?.kind !== 'graph');
+  };
+  $('#eCal', ov).addEventListener('change', teamsVis);
+  teamsVis();
+  if (def.teams && !$('#eTeamsL', ov).classList.contains('hidden')) $('#eTeams', ov).checked = true;
+  // Asistente para programación
+  $('#eAvail', ov)?.addEventListener('click', () => {
+    const emails = [...parseAddresses($('#eReq', ov).value), ...parseAddresses($('#eOpt', ov).value)];
+    const c = cals[+$('#eCal', ov).value];
+    showAvailability(ov, c.acc, emails, startVal(), (ns) => {
+      const dur = (() => { const ed = fromYmd($('#eED', ov).value); const [h, m] = ($('#eET', ov).value || '0:0').split(':').map(Number); ed.setHours(h, m); return ed - startVal(); })();
+      const ne = new Date(ns.getTime() + Math.max(dur, 1800000));
+      $('#eSD', ov).value = ymd(ns); $('#eST', ov).value = `${pad(ns.getHours())}:${pad(ns.getMinutes())}`;
+      $('#eED', ov).value = ymd(ne); $('#eET', ov).value = `${pad(ne.getHours())}:${pad(ne.getMinutes())}`;
+      prevStart = ns;
+      $('#eRep', ov)?.dispatchEvent(new Event('change'));
+    });
+  });
   setTimeout(() => (organizer ? $('#eSubj', ov) : $('#eRem', ov)).focus(), 40);
 }
 
