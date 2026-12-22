@@ -18,9 +18,12 @@ pub const TYPE_GRAPH: &str = "graph";
 pub const TYPE_IMAP: &str = "imap";
 pub const TYPE_POP3: &str = "pop3";
 
-/// La cuenta inicia sesión con usuario y contraseña (EWS, IMAP y POP3).
-pub fn uses_password(kind: &str) -> bool {
-    matches!(kind, TYPE_EWS | TYPE_IMAP | TYPE_POP3)
+/// `auth_type` de las cuentas de Gmail que inician sesión con Google (sin contraseña).
+pub const AUTH_GOOGLE: &str = "google";
+
+/// La cuenta inicia sesión con usuario y contraseña (EWS, IMAP y POP3, salvo Gmail con Google).
+pub fn uses_password(cfg: &AccountConfig) -> bool {
+    matches!(cfg.kind.as_str(), TYPE_EWS | TYPE_IMAP | TYPE_POP3) && cfg.auth_type != AUTH_GOOGLE
 }
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_SERVICE: &str = "GlobexMailC";

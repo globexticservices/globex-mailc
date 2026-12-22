@@ -1,8 +1,10 @@
-# Pendiente para la próxima versión (después de 2.0.29)
+# Pendiente para la próxima versión (después de 2.0.31)
 
 Peticiones guardadas sin implementar. Se hacen todas juntas cuando se pida sacar nueva versión.
 
 (Nada pendiente.)
+
+**Por activar:** el inicio de sesión con Google de las cuentas de Gmail (2.0.31) está programado, pero no funciona hasta ejecutar una vez `registrar-google.ps1`, que crea el cliente OAuth en Google Cloud. Mientras tanto, Gmail entra con contraseña de aplicación.
 
 **Descartado por ahora** (2026-12-17): versión para iPhone. Se habló de dos caminos:
 - TestFlight, que necesita una cuenta de desarrollador de Apple (99 €/año);

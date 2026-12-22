@@ -185,6 +185,7 @@ async function editorContextMenu(e) {
     ...imgItems,
     ...spellItems,
     { icon: 'sparkle', label: 'Insertar GIF animado…', action: () => showGifPicker() },
+    ...(typeof linkMenuItems === 'function' ? linkMenuItems(e) : []),
     '-',
     { icon: 'none', label: 'Cortar', disabled: !hasSel, action: () => { editor.focus(); document.execCommand('cut'); } },
     { icon: 'none', label: 'Copiar', disabled: !hasSel, action: () => { editor.focus(); document.execCommand('copy'); } },

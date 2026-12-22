@@ -1352,4 +1352,5 @@ html.dark { --offhours: rgba(255,255,255,.035); }
 /* Lista de deseos en el Mac/Linux sin la carpeta de red conectada */
 .wl-connect { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; background: #FFF4CE; color: #3B3A39; font-size: 12px; margin: 8px 0; }
 .wl-connect svg.i { flex: none; color: #8A6A00; }
-.wl-connect .btn { flex: none; }
+.wl-connect .btn { flex: none; }.gm-steps { margin: 6px 0 2px 18px; padding: 0; }
+.help a[data-url] { color: var(--brand); cursor: pointer; text-decoration: underline; }

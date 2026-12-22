@@ -9,8 +9,8 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::accounts::{uses_password, AccountConfig, TYPE_EWS, TYPE_GRAPH, TYPE_IMAP, TYPE_POP3};
-use crate::backends::{ews::EwsClient, graph::GraphClient, imap::ImapClient, oauth::Opener, pop3::Pop3Client, Backend};
+use crate::accounts::{uses_password, AccountConfig, AUTH_GOOGLE, TYPE_EWS, TYPE_GRAPH, TYPE_IMAP, TYPE_POP3};
+use crate::backends::{ews::EwsClient, google::GoogleAuth, graph::GraphClient, imap::ImapClient, oauth::Opener, pop3::Pop3Client, Backend};
 use crate::html;
 use crate::models::{FileData, Folder, MailRule, MessageSummary, MessageView, OutgoingMessage, RuleRun, SearchQuery, Suggestion};
 use crate::state::{AccountRuntime, AccountView, AppState};
@@ -34,7 +34,12 @@ fn make_backend(app: &AppHandle, state: &AppState, cfg: &AccountConfig, password
     Ok(match cfg.kind.as_str() {
         TYPE_EWS => Backend::Ews(EwsClient::new(cfg.clone(), password.unwrap_or_default())?),
         TYPE_GRAPH => Backend::Graph(GraphClient::new(cfg.clone(), state.store.clone(), opener(app))?),
-        TYPE_IMAP => Backend::Imap(ImapClient::new(cfg.clone(), password.unwrap_or_default())?),
+        TYPE_IMAP => {
+            let google = (cfg.auth_type == AUTH_GOOGLE)
+                .then(|| GoogleAuth::new(state.store.clone(), cfg.secret_id(), cfg.login_email(), opener(app)))
+                .transpose()?;
+            Backend::Imap(ImapClient::new(cfg.clone(), password.unwrap_or_default(), google)?)
+        }
         TYPE_POP3 => Backend::Pop3(Pop3Client::new(cfg.clone(), password.unwrap_or_default(), state.store.account_dir(&cfg.id))?),
         k => anyhow::bail!("Tipo de cuenta desconocido: {k}"),
     })
@@ -43,7 +48,7 @@ fn make_backend(app: &AppHandle, state: &AppState, cfg: &AccountConfig, password
 /// Conecta una cuenta ya cargada. Para EWS sin contraseña guardada devuelve estado "needs_password".
 pub async fn connect_runtime(app: &AppHandle, state: &AppState, rt: &Arc<AccountRuntime>, password: Option<String>) -> anyhow::Result<()> {
     let cfg = rt.cfg();
-    let password = if uses_password(&cfg.kind) {
+    let password = if uses_password(&cfg) {
         match password.or_else(|| state.store.get_secret(cfg.secret_id(), "password")) {
             Some(p) => Some(p),
             None => {
@@ -155,7 +160,7 @@ pub async fn add_account(app: AppHandle, state: St<'_>, input: NewAccount) -> Re
         smtp_port: input.smtp_port,
         smtp_security: input.smtp_security.clone(),
     };
-    let pw = uses_password(&cfg.kind).then(|| input.password.clone());
+    let pw = uses_password(&cfg).then(|| input.password.clone());
     let backend = make_backend(&app, &state, &cfg, pw.clone()).map_err(e)?;
     let name = match backend.connect().await {
         Ok(n) => n,
@@ -883,6 +888,12 @@ pub async fn auth_check(state: St<'_>, account: String, id: String, headers: Str
 #[tauri::command]
 pub fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
+}
+
+/// Si la aplicación lleva el cliente OAuth de Google: las cuentas de Gmail inician sesión con Google.
+#[tauri::command]
+pub fn google_builtin_client() -> bool {
+    crate::backends::google::client().is_some()
 }
 
 /// Si la aplicación lleva su propio registro de Entra ID: las cuentas de Microsoft 365 no necesitan

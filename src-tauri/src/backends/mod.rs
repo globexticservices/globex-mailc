@@ -1,6 +1,7 @@
 //! Conectores de servidor: EWS (Exchange on-premise), Microsoft Graph (Exchange Online) y
 //! cuentas de Internet IMAP o POP3 (con envío por SMTP).
 pub mod ews;
+pub mod google;
 pub mod graph;
 pub mod imap;
 pub mod mailfmt;

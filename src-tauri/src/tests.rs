@@ -463,7 +463,7 @@ async fn greenmail_imap_pop3_smtp() {
         send_at: None,
     };
     // IMAP sobre TLS directo (certificado autofirmado de GreenMail)
-    let imap = ImapClient::new(internet_cfg("imap", 3993, "ssl"), "secreto".into()).unwrap();
+    let imap = ImapClient::new(internet_cfg("imap", 3993, "ssl"), "secreto".into(), None).unwrap();
     assert_eq!(imap.connect().await.unwrap(), "Pedro Prueba");
     let file = FileData { name: "notas.txt".into(), content_type: "text/plain".into(), data: b"contenido".to_vec(), content_id: None };
     imap.send(&out("Prueba IMAP ñ", "new", None), &[file]).await.unwrap();
@@ -525,7 +525,7 @@ async fn greenmail_imap_pop3_smtp() {
     let mut plain = internet_cfg("imap", 3143, "none");
     plain.smtp_port = 3025;
     plain.smtp_security = "none".into();
-    let i2 = ImapClient::new(plain, "secreto".into()).unwrap();
+    let i2 = ImapClient::new(plain, "secreto".into(), None).unwrap();
     i2.connect().await.unwrap();
     i2.send(&out("Sin cifrar", "new", None), &[]).await.unwrap();
     // (GreenMail acepta cualquier contraseña: el rechazo no se puede probar con él)

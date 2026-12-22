@@ -8,6 +8,8 @@
 # Secretos necesarios (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           clave privada de firma de las actualizaciones
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  su contraseña (vacía)
+#   MAILC_GOOGLE_OAUTH                  opcional: «id secreto» del cliente OAuth de Google para Gmail
+#                                       (lo crea registrar-google.ps1; sin él, Gmail usa contraseña de aplicación)
 name: Publicar versión
 
 on:
@@ -26,6 +28,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  MAILC_GOOGLE_OAUTH: ${{ secrets.MAILC_GOOGLE_OAUTH }}
 
 jobs:
   # Qué sistemas se compilan (todos, o el elegido al lanzarlo a mano)

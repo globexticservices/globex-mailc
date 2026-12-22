@@ -1,6 +1,6 @@
 [package]
 name = "globex-mailc"
-version = "2.0.30"
+version = "2.0.31"
 description = "Cliente de correo para Microsoft Exchange Server, Exchange Online, IMAP y POP3"
 edition = "2021"
 rust-version = "1.80"

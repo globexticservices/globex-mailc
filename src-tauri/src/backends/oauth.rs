@@ -96,7 +96,7 @@ pub async fn refresh(http: &reqwest::Client, tenant: &str, client_id: &str, refr
     }
     Err(last.unwrap())
 }
-fn query_param(q: &str, key: &str) -> Option<String> {
+pub fn query_param(q: &str, key: &str) -> Option<String> {
     q.split('&').find_map(|kv| {
         let (k, v) = kv.split_once('=')?;
         (k == key).then(|| urlencoding::decode(&v.replace('+', " ")).map(|c| c.into_owned()).unwrap_or_default())
@@ -117,9 +117,7 @@ pub async fn interactive(
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
     let redirect = format!("http://localhost:{port}");
-    let verifier = b64url(&random(48)?);
-    let challenge = b64url(&Sha256::digest(verifier.as_bytes()));
-    let state = b64url(&random(16)?);
+    let (verifier, challenge, state) = pkce()?;
     let url = format!(
         "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope={}&code_challenge={}&code_challenge_method=S256&state={}&prompt=select_account{}",
         urlencoding::encode(client_id),
@@ -131,7 +129,26 @@ pub async fn interactive(
     );
     open(url);
 
-    let code = tokio::time::timeout(Duration::from_secs(300), async {
+    let code = wait_code(&listener, &state).await?;
+
+    token_request(
+        http,
+        tenant,
+        &[
+            ("client_id", client_id),
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", &redirect),
+            ("code_verifier", &verifier),
+            ("scope", SCOPES_FULL),
+        ],
+    )
+    .await
+}
+
+/// Espera en `listener` la redirección del navegador y devuelve el código de autorización.
+pub async fn wait_code(listener: &TcpListener, state: &str) -> Result<String> {
+    tokio::time::timeout(Duration::from_secs(300), async {
         loop {
             let (mut sock, _) = listener.accept().await?;
             let mut buf = vec![0u8; 8192];
@@ -165,7 +182,7 @@ pub async fn interactive(
                 let desc = query_param(query, "error_description").unwrap_or(err);
                 return Err(anyhow!(desc));
             }
-            if query_param(query, "state").as_deref() != Some(state.as_str()) {
+            if query_param(query, "state").as_deref() != Some(state) {
                 let _ = sock.write_all(respond(PAGE_ERR).as_bytes()).await;
                 return Err(anyhow!("Respuesta de inicio de sesión no válida (state)"));
             }
@@ -175,21 +192,14 @@ pub async fn interactive(
         }
     })
     .await
-    .map_err(|_| anyhow!("Tiempo de espera agotado para el inicio de sesión"))??;
+    .map_err(|_| anyhow!("Tiempo de espera agotado para el inicio de sesión"))?
+}
 
-    token_request(
-        http,
-        tenant,
-        &[
-            ("client_id", client_id),
-            ("grant_type", "authorization_code"),
-            ("code", &code),
-            ("redirect_uri", &redirect),
-            ("code_verifier", &verifier),
-            ("scope", SCOPES_FULL),
-        ],
-    )
-    .await
+/// Verificador y desafío PKCE, y un «state» aleatorio.
+pub fn pkce() -> Result<(String, String, String)> {
+    let verifier = b64url(&random(48)?);
+    let challenge = b64url(&Sha256::digest(verifier.as_bytes()));
+    Ok((verifier, challenge, b64url(&random(16)?)))
 }
 
 /// Id. de la aplicación «Globex MailC» registrada en Microsoft Entra ID (multiinquilino, cliente público),

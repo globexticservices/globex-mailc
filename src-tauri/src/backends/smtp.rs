@@ -17,6 +17,8 @@ pub struct SmtpServer<'a> {
     pub verify: bool,
     pub username: &'a str,
     pub password: &'a str,
+    /// `password` es un token de acceso de Google (AUTH XOAUTH2)
+    pub xoauth2: bool,
 }
 
 struct Conn {
@@ -111,7 +113,14 @@ pub async fn send(srv: &SmtpServer<'_>, from: &str, rcpts: &[String], data: &[u8
     if !srv.password.is_empty() {
         let auth = caps.lines().find(|l| l.to_ascii_uppercase().starts_with("AUTH")).unwrap_or("").to_ascii_uppercase();
         let user = if srv.username.is_empty() { from } else { srv.username };
-        let res = if auth.contains("PLAIN") || !auth.contains("LOGIN") {
+        if srv.xoauth2 {
+            c.cmd(&format!("AUTH XOAUTH2 {}", super::google::xoauth2_b64(user, srv.password)), &[235])
+                .await
+                .map_err(|_| anyhow!("Google no acepta el inicio de sesión para enviar. Vuelva a conectar la cuenta de Gmail."))?;
+        }
+        let res = if srv.xoauth2 {
+            Ok(String::new())
+        } else if auth.contains("PLAIN") || !auth.contains("LOGIN") {
             c.cmd(&format!("AUTH PLAIN {}", B64.encode(format!("\0{user}\0{}", srv.password))), &[235]).await
         } else {
             c.cmd("AUTH LOGIN", &[334]).await?;

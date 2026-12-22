@@ -3,6 +3,13 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.31', date: '22/12/2026',
+    items: [
+      ['Cuentas de Gmail', 'Agregar cuenta → pestaña «Gmail»: basta con la dirección. Los servidores van ya puestos y una guía paso a paso explica cómo crear la contraseña de aplicación de Google (la contraseña normal no sirve). Cuando el inicio de sesión con Google esté activado, se entrará directamente con la cuenta de Google en el navegador, sin contraseña de aplicación.'],
+      ['Vínculos al escribir', 'Las direcciones web (https://…, www.…) y de correo que se escriben o se pegan en un mensaje se convierten solas en vínculos. Botón «Vínculo» en la cinta, Ctrl+Alt+K o botón derecho → «Insertar vínculo…» para poner un vínculo a mano sobre un texto, cambiarlo o quitarlo. Ctrl + clic abre el vínculo en el navegador.'],
+    ],
+  },
+  {
     version: '2.0.30', date: '22/12/2026',
     items: [
       ['Cuentas IMAP y POP3', 'Gmail, Outlook.com, Yahoo, iCloud o el correo de cualquier proveedor: Agregar cuenta → «IMAP / POP3». Con los proveedores conocidos los servidores se rellenan solos. IMAP sincroniza carpetas, leídos y marcas con el servidor; POP3 trae solo la Bandeja de entrada y guarda en el equipo lo leído y lo marcado. El correo se envía por SMTP. Estas cuentas no tienen calendario, contactos, tareas ni reglas en el servidor. Para Gmail, iCloud o Yahoo hace falta una contraseña de aplicación.'],

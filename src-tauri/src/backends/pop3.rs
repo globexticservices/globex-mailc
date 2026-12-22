@@ -407,7 +407,7 @@ impl Pop3Client {
             files.push(FileData { name: format!("imagen-cita{}.{ext}", i + 1), content_type: ct, data, content_id: Some(cid) });
         }
         let built = mailfmt::build(&self.acc.label(), &self.acc.email, m, &body, &files, thread.as_ref())?;
-        send_smtp(&self.acc, &self.password, &built).await
+        send_smtp(&self.acc, &self.password, false, &built).await
     }
 
     pub fn well_known(&self, kind: &str) -> Option<String> {

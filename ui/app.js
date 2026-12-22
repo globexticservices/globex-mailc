@@ -1058,11 +1058,20 @@ async function showAddAccount() {
   let kind = 'graph';
   // Con el registro propio de «Globex MailC» en Entra ID basta con el correo: el Id. pasa a opcional
   const builtin = await invoke('graph_builtin_client').catch(() => false);
+  // Con el cliente OAuth de Google integrado, Gmail entra con la cuenta de Google y sin contraseña de aplicación
+  const google = await invoke('google_builtin_client').catch(() => false);
+  const appPw = `<div class="help">Gmail necesita una <b>contraseña de aplicación</b> (la contraseña normal de Google no sirve):
+        <ol class="gm-steps"><li>Active la <b>verificación en dos pasos</b> en su cuenta de Google, si no la tiene.</li>
+        <li>Abra <a data-url="https://myaccount.google.com/apppasswords">Contraseñas de aplicación</a> e inicie sesión.</li>
+        <li>Escriba «Globex MailC» como nombre y pulse <b>Crear</b>.</li>
+        <li>Copie las 16 letras que aparecen y péguelas aquí debajo.</li></ol></div>
+      <div class="field"><label>Contraseña de aplicación</label><input type="password" id="gPass" placeholder="xxxx xxxx xxxx xxxx"></div>
+      <label class="check"><input type="checkbox" id="gRemember" checked> Recordar la contraseña (cifrada en este equipo)</label>`;
   const clientField = `<div class="field"><label>Id. de aplicación (cliente) de Entra ID${builtin ? ' (opcional)' : ''}</label><input type="text" id="aClient" placeholder="${builtin ? 'Vacío = el de Globex MailC' : '00000000-0000-0000-0000-000000000000'}"></div>
       <div class="field"><label>Inquilino (tenant)</label><input type="text" id="aTenant" value="organizations">
         <span class="hint">«organizations», su dominio (empresa.onmicrosoft.com) o el Id. del inquilino.</span></div>`;
   const body = `
-    <div class="seg"><button data-kind="graph" class="active">Exchange Online / Microsoft 365</button><button data-kind="ews">Exchange Server (on-premise)</button><button data-kind="mail">IMAP / POP3</button></div>
+    <div class="seg"><button data-kind="graph" class="active">Exchange Online / Microsoft 365</button><button data-kind="ews">Exchange Server (on-premise)</button><button data-kind="gmail">Gmail</button><button data-kind="mail">IMAP / POP3</button></div>
     <div class="field"><label>Correo electrónico</label><input type="email" id="aEmail" placeholder="usuario@globex.es"></div>
     <div class="field"><label>Nombre para mostrar (opcional)</label><input type="text" id="aName"></div>
     <div id="kGraph">
@@ -1084,8 +1093,14 @@ async function showAddAccount() {
       <label class="check"><input type="checkbox" id="aVerify" checked> Verificar el certificado SSL del servidor</label>
       <label class="check"><input type="checkbox" id="aRemember" checked> Recordar la contraseña (cifrada en este equipo)</label>
     </div>
+    <div id="kGmail" class="hidden">
+      ${google ? `<div class="help">Al conectar se abrirá el navegador para <b>iniciar sesión con Google</b> (admite la verificación en dos pasos)
+        y permitir que Globex MailC lea y envíe su correo. No hace falta ninguna contraseña de aplicación.</div>
+        <details class="adv" id="gAdv"><summary>Usar una contraseña de aplicación en su lugar</summary>${appPw}</details>` : appPw}
+      <div class="hint">Gmail entra por IMAP: correo y carpetas (etiquetas). El calendario y los contactos de Google no se sincronizan.</div>
+    </div>
     <div id="kMail" class="hidden">
-      <div class="help">Para Gmail, iCloud o Yahoo use una <b>contraseña de aplicación</b>: la contraseña normal no sirve si tiene la verificación en dos pasos.
+      <div class="help">Para iCloud o Yahoo use una <b>contraseña de aplicación</b>: la contraseña normal no sirve si tiene la verificación en dos pasos.
         Las cuentas IMAP y POP3 no tienen calendario, contactos, tareas ni reglas en el servidor.</div>
       <div class="field"><label>Tipo</label><select id="mProto"><option value="imap">IMAP (recomendado: carpetas y estado sincronizados)</option><option value="pop3">POP3 (solo Bandeja de entrada)</option></select></div>
       <div class="field"><label>Usuario</label><input type="text" id="mUser" placeholder="Vacío = la dirección de correo"></div>
@@ -1110,6 +1125,37 @@ async function showAddAccount() {
     {
       label: 'Conectar', primary: true, onClick: async (close, btn, ov) => {
         const v = (id) => $('#' + id, ov).value.trim();
+        if (kind === 'gmail') {
+          const pw = $('#gPass', ov).value.replace(/\s+/g, '');
+          const oauth = google && !($('#gAdv', ov)?.open && pw);
+          const gi = {
+            kind: 'imap', email: v('aEmail'), displayName: v('aName'), password: oauth ? '' : pw, authType: oauth ? 'google' : 'basic',
+            inHost: 'imap.gmail.com', inPort: 993, inSecurity: 'ssl', smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecurity: 'ssl',
+            verifySsl: true, rememberPassword: oauth || $('#gRemember', ov).checked, cacheMonths: +$('#aMonths', ov).value,
+          };
+          if (!gi.email || (!oauth && !pw)) {
+            $('#aErr', ov).textContent = oauth ? 'Escriba su dirección de Gmail.' : 'Escriba su dirección de Gmail y la contraseña de aplicación.';
+            return;
+          }
+          btn.disabled = true;
+          $('#aErr', ov).style.color = 'var(--text2)';
+          $('#aErr', ov).textContent = oauth ? 'Inicie sesión con Google en la ventana del navegador…' : 'Conectando con Gmail…';
+          try {
+            const view = await invoke('add_account', { input: snake(gi) });
+            close(true);
+            upsertAccount(view);
+            renderTree();
+            toast('Cuenta de Gmail agregada. Descargando el correo a la caché local…');
+            setTimeout(() => loadFolders(view.id), 1500);
+          } catch (e) {
+            btn.disabled = false;
+            $('#aErr', ov).style.color = '';
+            const m = String(e);
+            $('#aErr', ov).textContent = !oauth && /usuario o la contraseña/.test(m)
+              ? 'Google no acepta la contraseña. Compruebe que es una contraseña de aplicación (16 letras), no la contraseña normal de su cuenta.' : m;
+          }
+          return;
+        }
         if (kind === 'mail') {
           const mi = {
             kind: v('mProto'), email: v('aEmail'), displayName: v('aName'), username: v('mUser'), password: $('#mPass', ov).value,
@@ -1176,9 +1222,12 @@ async function showAddAccount() {
     $('#kGraph', ov).classList.toggle('hidden', kind !== 'graph');
     $('#kEws', ov).classList.toggle('hidden', kind !== 'ews');
     $('#kMail', ov).classList.toggle('hidden', kind !== 'mail');
+    $('#kGmail', ov).classList.toggle('hidden', kind !== 'gmail');
+    $('#aEmail', ov).placeholder = kind === 'gmail' ? 'usuario@gmail.com' : 'usuario@globex.es';
     if (kind === 'mail') mailGuess(ov);
   }));
   $('#aEmail', ov).addEventListener('change', () => kind === 'mail' && mailGuess(ov));
+  $$('#kGmail [data-url]', ov).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); invoke('open_url', { url: a.dataset.url }); }));
   $('#mProto', ov).addEventListener('change', () => mailGuess(ov, true));
   $('#mInSec', ov).addEventListener('change', () => { $('#mInPort', ov).value = mailPort($('#mProto', ov).value, $('#mInSec', ov).value); });
   $('#mOutSec', ov).addEventListener('change', () => { $('#mOutPort', ov).value = mailPort('smtp', $('#mOutSec', ov).value); });

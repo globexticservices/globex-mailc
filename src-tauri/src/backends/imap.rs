@@ -13,6 +13,7 @@ use async_imap::Session;
 use futures_util::TryStreamExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::google::{self, GoogleAuth};
 use super::mailfmt;
 use super::net::{self, Security, Stream};
 use super::smtp;
@@ -33,6 +34,8 @@ struct Slot {
 pub struct ImapClient {
     acc: AccountConfig,
     password: String,
+    /// cuentas de Gmail con inicio de sesión de Google (XOAUTH2) en lugar de contraseña
+    google: Option<GoogleAuth>,
     /// conexión para lo que pide el usuario y otra para la sincronización de fondo
     fg: tokio::sync::Mutex<Slot>,
     bg: tokio::sync::Mutex<Slot>,
@@ -50,6 +53,17 @@ fn imap_err(e: async_imap::error::Error) -> anyhow::Error {
         async_imap::error::Error::No(t) | async_imap::error::Error::Bad(t) => anyhow!("El servidor IMAP respondió: {t}"),
         async_imap::error::Error::ConnectionLost => anyhow!("Se perdió la conexión con el servidor IMAP."),
         e => anyhow!("Error IMAP: {e}"),
+    }
+}
+
+/// SASL XOAUTH2: la primera respuesta lleva el token; si el servidor contesta con un error
+/// (un desafío con JSON), se responde vacío para que termine con NO.
+struct XOAuth2(Option<String>);
+
+impl async_imap::Authenticator for XOAuth2 {
+    type Response = String;
+    fn process(&mut self, _: &[u8]) -> String {
+        self.0.take().unwrap_or_default()
     }
 }
 
@@ -144,7 +158,7 @@ fn kind_of(name: &str, attrs: &[NameAttribute<'_>]) -> &'static str {
 }
 
 impl ImapClient {
-    pub fn new(acc: AccountConfig, password: String) -> Result<Self> {
+    pub fn new(acc: AccountConfig, password: String, google: Option<GoogleAuth>) -> Result<Self> {
         if acc.in_host.trim().is_empty() {
             bail!("Falta el servidor de correo entrante (IMAP).");
         }
@@ -152,6 +166,7 @@ impl ImapClient {
         Ok(Self {
             acc,
             password,
+            google,
             fg: slot(),
             bg: slot(),
             kinds: Mutex::new(HashMap::new()),
@@ -195,15 +210,32 @@ impl ImapClient {
         if !starttls {
             client.read_response().await.ok_or_else(|| anyhow!("El servidor IMAP {host} no saluda."))??;
         }
-        let mut sess = tokio::time::timeout(Duration::from_secs(30), client.login(self.user(), &self.password))
-            .await
-            .map_err(|_| anyhow!("El servidor IMAP no responde al iniciar sesión."))?
-            .map_err(|(e, _)| match e {
-                async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => {
-                    anyhow!("El servidor IMAP no acepta el usuario o la contraseña.")
+        let login = async {
+            match &self.google {
+                Some(g) => {
+                    let token = g.token(false).await?;
+                    let r = client.authenticate("XOAUTH2", XOAuth2(Some(google::xoauth2(self.user(), &token)))).await;
+                    if r.is_err() {
+                        g.invalidate().await;
+                    }
+                    r.map_err(|(e, _)| match e {
+                        async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => {
+                            anyhow!("Google no acepta el inicio de sesión. Vuelva a conectar la cuenta de Gmail.")
+                        }
+                        e => imap_err(e),
+                    })
                 }
-                e => imap_err(e),
-            })?;
+                None => client.login(self.user(), &self.password).await.map_err(|(e, _)| match e {
+                    async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => {
+                        anyhow!("El servidor IMAP no acepta el usuario o la contraseña.")
+                    }
+                    e => imap_err(e),
+                }),
+            }
+        };
+        let mut sess = tokio::time::timeout(Duration::from_secs(30), login)
+            .await
+            .map_err(|_| anyhow!("El servidor IMAP no responde al iniciar sesión."))??;
         if let Ok(c) = sess.capabilities().await {
             *self.caps.lock().unwrap() = (c.has_str("MOVE"), c.has_str("UIDPLUS"));
         }
@@ -256,6 +288,9 @@ impl ImapClient {
     }
 
     pub async fn connect(&self) -> Result<String> {
+        if let Some(g) = &self.google {
+            g.token(true).await?; // abre el navegador si no hay sesión de Google
+        }
         self.run(|_s| Box::pin(async { Ok(()) })).await?;
         let _ = self.list_folders().await;
         Ok(self.acc.label())
@@ -675,7 +710,10 @@ impl ImapClient {
             files.push(FileData { name: format!("imagen-cita{}.{ext}", i + 1), content_type: ct, data, content_id: Some(cid) });
         }
         let built = mailfmt::build(&self.acc.label(), &self.acc.email, m, &body, &files, thread.as_ref())?;
-        send_smtp(&self.acc, &self.password, &built).await?;
+        match &self.google {
+            Some(g) => send_smtp(&self.acc, &g.token(false).await?, true, &built).await?,
+            None => send_smtp(&self.acc, &self.password, false, &built).await?,
+        }
         if !self.server_saves_sent() {
             if let Some(sent) = self.well_known("sent") {
                 let data = built.data.clone();
@@ -700,7 +738,7 @@ impl ImapClient {
 }
 
 /// Envía por el SMTP de la cuenta.
-pub async fn send_smtp(acc: &AccountConfig, password: &str, built: &mailfmt::Built) -> Result<()> {
+pub async fn send_smtp(acc: &AccountConfig, password: &str, xoauth2: bool, built: &mailfmt::Built) -> Result<()> {
     let sec = Security::parse(if acc.smtp_security.is_empty() { "starttls" } else { &acc.smtp_security });
     let port = match (acc.smtp_port, sec) {
         (0, Security::Tls) => 465,
@@ -709,7 +747,7 @@ pub async fn send_smtp(acc: &AccountConfig, password: &str, built: &mailfmt::Bui
     };
     let host = if acc.smtp_host.trim().is_empty() { acc.in_host.trim() } else { acc.smtp_host.trim() };
     let user = if acc.username.trim().is_empty() { acc.email.as_str() } else { acc.username.trim() };
-    let srv = smtp::SmtpServer { host, port, security: sec, verify: acc.verify_ssl, username: user, password };
+    let srv = smtp::SmtpServer { host, port, security: sec, verify: acc.verify_ssl, username: user, password, xoauth2 };
     smtp::send(&srv, &acc.email, &built.rcpts, &built.data).await
 }
 

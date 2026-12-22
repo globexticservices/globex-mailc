@@ -3,6 +3,15 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.31 — 22/12/2026
+
+- **Cuentas de Gmail**:
+  - Pestaña «Gmail» en Agregar cuenta (cuenta IMAP con imap.gmail.com:993 y smtp.gmail.com:465 ya puestos) con la guía para crear la contraseña de aplicación.
+  - Inicio de sesión con Google (OAuth 2.0 + PKCE con redirección a 127.0.0.1, `backends/google.rs`) y SASL XOAUTH2 en IMAP (`AUTHENTICATE XOAUTH2`) y SMTP (`AUTH XOAUTH2`). Las cuentas así llevan `auth_type = "google"` y guardan el token de actualización cifrado, sin contraseña.
+  - Se activa con `registrar-google.ps1`: crea `src-tauri/google-oauth.txt` (fuera del repositorio) y el secreto de GitHub `MAILC_GOOGLE_OAUTH`; `build.rs` lo pasa al programa en la compilación. Sin él, la pestaña solo ofrece la contraseña de aplicación.
+  - El bucle de redirección de `oauth.rs` pasa a `wait_code` y `pkce`, compartidos con Microsoft 365.
+- **Vínculos al escribir** (deseo de los usuarios): `ui/links.js`. Autovínculo de http(s)://, www. y direcciones de correo al pulsar espacio, Intro o puntuación y al pegar (sin tocar lo que ya es vínculo); diálogo «Insertar / Modificar vínculo» (botón de la cinta, Ctrl+Alt+K y menú contextual, con «Abrir» y «Quitar vínculo»); Ctrl + clic abre el vínculo.
+
 ## 2.0.30 — 22/12/2026
 
 - **Cuentas IMAP y POP3** (deseo de los usuarios):

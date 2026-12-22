@@ -11,6 +11,8 @@
 *.pem
 *.pfx
 .env
+# Cliente OAuth de Google para Gmail (lo crea registrar-google.ps1)
+/src-tauri/google-oauth.txt
 # Archivo vacío suelto en la raíz (el programa está en src-tauri/src/main.rs)
 /main.rs
 # Varios

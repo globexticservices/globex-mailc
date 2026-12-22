@@ -13,7 +13,7 @@ const win = TAURI.window.getCurrentWindow();
 const editor = $('#editor');
 
 function setupToolbar() {
-  const ic = { send: ['send', 'Enviar'], eugenviar: ['laugh', 'Eugenviar'], later: ['clock', 'Programar envío'], attach: ['attach', 'Adjuntar archivo'], gif: ['sparkle', 'GIF'], slots: ['calendar', 'Proponer fechas'], important: ['important', 'Importancia alta'], discard: ['trash', 'Descartar'] };
+  const ic = { send: ['send', 'Enviar'], eugenviar: ['laugh', 'Eugenviar'], later: ['clock', 'Programar envío'], attach: ['attach', 'Adjuntar archivo'], link: ['link', 'Vínculo'], gif: ['sparkle', 'GIF'], slots: ['calendar', 'Proponer fechas'], important: ['important', 'Importancia alta'], discard: ['trash', 'Descartar'] };
   $$('[data-c]').forEach((b) => {
     const c = b.dataset.c;
     if (ic[c]) b.innerHTML = `${icon(ic[c][0])}<span>${ic[c][1]}</span>`;
@@ -56,6 +56,7 @@ function setupToolbar() {
   editor.addEventListener('contextmenu', editorContextMenu);
   setupMentions(editor, $('#to'));
   setupWriting();
+  setupLinks();
   setupImageResize();
   editor.addEventListener('paste', (e) => {
     // Pegar texto plano si viene de fuera con estilos complejos (Ctrl+Mayús+V)
@@ -68,6 +69,7 @@ function action(c, btn) {
   if (c === 'eugenviar') return send(eugenioChiste());
   if (c === 'later') return scheduleSend();
   if (c === 'attach') return addFiles();
+  if (c === 'link') return showLinkDialog();
   if (c === 'gif') return showGifPicker();
   if (c === 'slots') return proposeSlots();
   if (c === 'discard') return discard();
@@ -317,7 +319,9 @@ async function discard() {
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && e.target === editor) { e.preventDefault(); document.execCommand('underline'); }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && e.target === editor) { e.preventDefault(); document.execCommand('italic'); }
+  // Ctrl+Alt+K: vínculo (como en Word y Outlook en español); Ctrl+K: cursiva
+  if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'k' && e.target === editor) { e.preventDefault(); showLinkDialog(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && e.target === editor) { e.preventDefault(); document.execCommand('italic'); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && e.target === editor) { e.preventDefault(); document.execCommand('bold'); }
 });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
