@@ -47,7 +47,7 @@ jobs:
         run: |
           all='[
             {"name":"Windows","platform":"windows-latest","args":""},
-            {"name":"macOS","platform":"macos-15-intel","args":"--target universal-apple-darwin"},
+            {"name":"macOS","platform":"macos-15","args":"--target universal-apple-darwin"},
             {"name":"Linux","platform":"ubuntu-22.04","args":""}
           ]'
           want="${{ inputs.sistema }}"
