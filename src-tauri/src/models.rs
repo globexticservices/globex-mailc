@@ -362,12 +362,12 @@ pub struct TaskItem {
     pub created: i64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutgoingAttachment {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutgoingMessage {
     pub subject: String,
     pub body_html: String,
@@ -384,6 +384,10 @@ pub struct OutgoingMessage {
     #[serde(default = "new_mode")]
     pub mode: String,
     pub reference_id: Option<String>,
+    /// Envío programado: segundos UTC (None = enviar ya). En Exchange lo retiene el servidor;
+    /// en IMAP/POP3 lo envía MailC a su hora.
+    #[serde(default)]
+    pub send_at: Option<i64>,
 }
 
 fn normal() -> String {

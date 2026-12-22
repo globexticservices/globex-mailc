@@ -1,7 +1,13 @@
-//! Conectores de servidor: EWS (Exchange on-premise) y Microsoft Graph (Exchange Online).
+//! Conectores de servidor: EWS (Exchange on-premise), Microsoft Graph (Exchange Online) y
+//! cuentas de Internet IMAP o POP3 (con envío por SMTP).
 pub mod ews;
 pub mod graph;
+pub mod imap;
+pub mod mailfmt;
+pub mod net;
 pub mod oauth;
+pub mod pop3;
+pub mod smtp;
 
 tokio::task_local! {
     /// La tarea en curso es trabajo de fondo (sincronización, calendario, direcciones…).
@@ -51,6 +57,8 @@ use crate::models::{
 pub enum Backend {
     Ews(ews::EwsClient),
     Graph(graph::GraphClient),
+    Imap(imap::ImapClient),
+    Pop3(pop3::Pop3Client),
 }
 
 macro_rules! dispatch {
@@ -58,17 +66,67 @@ macro_rules! dispatch {
         match $self {
             Backend::Ews($c) => $e,
             Backend::Graph($c) => $e,
+            Backend::Imap($c) => $e,
+            Backend::Pop3($c) => $e,
         }
     };
 }
+
+const NO_PIM: &str = "Las cuentas IMAP y POP3 no tienen calendario, contactos ni tareas en el servidor.";
+
+/// IMAP y POP3 no tienen reglas, calendario, contactos ni tareas en el servidor.
+macro_rules! internet_account {
+    ($t:ty) => {
+        impl $t {
+            pub async fn get_rules(&self) -> Result<Vec<MailRule>> {
+                Ok(vec![])
+            }
+            pub async fn pim_folders(&self) -> Result<Vec<PimFolder>> {
+                Ok(vec![])
+            }
+            pub async fn calendar_view(&self, _c: &str, _from: i64, _to: i64) -> Result<Vec<CalEvent>> {
+                Ok(vec![])
+            }
+            pub async fn get_event(&self, _id: &str) -> Result<CalEvent> {
+                Err(anyhow!(NO_PIM))
+            }
+            pub async fn save_event(&self, _ev: &EventInput) -> Result<String> {
+                Err(anyhow!(NO_PIM))
+            }
+            pub async fn free_busy(&self, _e: &[String], _from: i64, _to: i64) -> Result<Vec<crate::models::FreeBusy>> {
+                Ok(vec![])
+            }
+            pub async fn list_contacts(&self, _f: &str, _k: &HashMap<String, String>) -> Result<(Vec<Contact>, Vec<String>)> {
+                Ok((vec![], vec![]))
+            }
+            pub async fn save_contact(&self, _c: &Contact) -> Result<String> {
+                Err(anyhow!(NO_PIM))
+            }
+            pub async fn list_tasks(&self, _l: &str, _k: &HashMap<String, String>) -> Result<(Vec<TaskItem>, Vec<String>)> {
+                Ok((vec![], vec![]))
+            }
+            pub async fn save_task(&self, _t: &TaskItem) -> Result<String> {
+                Err(anyhow!(NO_PIM))
+            }
+        }
+    };
+}
+internet_account!(imap::ImapClient);
+internet_account!(pop3::Pop3Client);
+
+const NO_RULES: &str = "Las cuentas IMAP y POP3 no tienen reglas en el servidor.";
 
 impl Backend {
     /// Conector EWS (las notificaciones en tiempo real solo existen en EWS).
     pub fn ews(&self) -> Option<&ews::EwsClient> {
         match self {
             Backend::Ews(c) => Some(c),
-            Backend::Graph(_) => None,
+            _ => None,
         }
+    }
+    /// Cuenta de Internet (IMAP o POP3): sin reglas, calendario ni envío programado en el servidor.
+    pub fn is_internet(&self) -> bool {
+        matches!(self, Backend::Imap(_) | Backend::Pop3(_))
     }
 
     pub async fn connect(&self) -> Result<String> {
@@ -106,7 +164,7 @@ impl Backend {
     pub fn ews_url(&self) -> Option<String> {
         match self {
             Backend::Ews(c) => Some(c.current_url()),
-            Backend::Graph(_) => None,
+            _ => None,
         }
     }
 
@@ -123,6 +181,14 @@ impl Backend {
                 c.search(query, &list).await
             }
             Backend::Graph(c) => c.search(query, folder).await,
+            Backend::Imap(c) => {
+                let list: Vec<String> = match folder {
+                    Some(f) => vec![f.to_string()],
+                    None => all_folders.to_vec(),
+                };
+                c.search(query, &list).await
+            }
+            Backend::Pop3(c) => c.search(query, &[]).await,
         }
     }
     pub async fn inline_parts(&self, m: &FullMessage) -> Result<Vec<(String, String, Vec<u8>)>> {
@@ -138,7 +204,7 @@ impl Backend {
     pub async fn resolve_smtp(&self, entry: &str) -> Result<Option<crate::models::Address>> {
         match self {
             Backend::Ews(c) => c.resolve_smtp(entry).await,
-            Backend::Graph(_) => Ok(None),
+            _ => Ok(None),
         }
     }
     pub async fn headers(&self, id: &str) -> Result<String> {
@@ -180,6 +246,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.save_rule(r, force).await,
             Backend::Graph(c) => c.save_rule(r).await,
+            _ => Err(anyhow!(NO_RULES)),
         }
     }
     /// Activa, desactiva o cambia el orden de una regla.
@@ -191,12 +258,14 @@ impl Backend {
                 r.unsupported.join(", ")
             )),
             Backend::Graph(c) => c.patch_rule(&r.id, r.enabled, r.priority).await,
+            _ => Err(anyhow!(NO_RULES)),
         }
     }
     pub async fn delete_rule(&self, id: &str, force: bool) -> Result<()> {
         match self {
             Backend::Ews(c) => c.delete_rule(id, force).await,
             Backend::Graph(c) => c.delete_rule(id).await,
+            _ => Err(anyhow!(NO_RULES)),
         }
     }
     /// Buzones adicionales que el servidor asigna automáticamente al usuario (solo Exchange on-premise).
@@ -209,8 +278,8 @@ impl Backend {
 
     pub async fn reauthorize(&self) -> Result<()> {
         match self {
-            Backend::Ews(_) => Ok(()),
             Backend::Graph(c) => c.reauthorize().await,
+            _ => Ok(()),
         }
     }
 
@@ -233,6 +302,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.move_event(id, ev, notify).await,
             Backend::Graph(c) => c.move_event(id, &ev.start_local, &ev.end_local, ev.all_day, &ev.tz).await.map(|_| id.to_string()),
+            _ => Err(anyhow!(NO_PIM)),
         }
     }
     /// Ocupación de varias personas (asistente para programación).
@@ -244,6 +314,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.delete_event(id, notify).await,
             Backend::Graph(c) => c.delete_event(id).await,
+            _ => Err(anyhow!(NO_PIM)),
         }
     }
     /// Responde a una convocatoria; `from_message`: `id` es el del mensaje de convocatoria.
@@ -251,6 +322,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.respond_event(id, response).await,
             Backend::Graph(c) => c.respond_event(id, from_message, response).await,
+            _ => Err(anyhow!(NO_PIM)),
         }
     }
     pub async fn list_contacts(&self, folder: &str, known: &HashMap<String, String>) -> Result<(Vec<Contact>, Vec<String>)> {
@@ -264,6 +336,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.delete(&[id.to_string()], hard).await,
             Backend::Graph(c) => c.delete_contact(id, hard).await,
+            _ => Err(anyhow!(NO_PIM)),
         }
     }
     pub async fn list_tasks(&self, list: &str, known: &HashMap<String, String>) -> Result<(Vec<TaskItem>, Vec<String>)> {
@@ -277,6 +350,7 @@ impl Backend {
         match self {
             Backend::Ews(c) => c.delete(&[id.to_string()], hard).await,
             Backend::Graph(c) => c.delete_task(list, id).await,
+            _ => Err(anyhow!(NO_PIM)),
         }
     }
 
@@ -285,6 +359,8 @@ impl Backend {
         match self {
             Backend::Ews(_) => 25,
             Backend::Graph(_) => 20,
+            Backend::Imap(_) => 20,
+            Backend::Pop3(_) => 10,
         }
     }
 }

@@ -33,6 +33,7 @@ mod blocked;
 mod updater;
 mod webapps;
 mod notify;
+mod outbox;
 mod content;
 #[cfg(test)]
 mod tests;
@@ -134,7 +135,9 @@ pub fn run() {
                     });
                 }
             });
+            commands::create_main_window(app.handle())?;
             sync::start_background(app.handle().clone(), state);
+            outbox::spawn(app.handle().clone());
             // Android 13 o posterior: pedir permiso para los avisos de correo nuevo (una sola vez)
             #[cfg(mobile)]
             {
@@ -244,6 +247,9 @@ pub fn run() {
             blocked::blocked_remove,
             blocked::junk_messages,
             commands::open_url,
+            commands::reorder_accounts,
+            commands::list_scheduled,
+            commands::cancel_scheduled,
             commands::quote_header,
             pim_commands::pim_folders,
             pim_commands::sync_pim,

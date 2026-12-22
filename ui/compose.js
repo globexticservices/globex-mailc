@@ -13,7 +13,7 @@ const win = TAURI.window.getCurrentWindow();
 const editor = $('#editor');
 
 function setupToolbar() {
-  const ic = { send: ['send', 'Enviar'], eugenviar: ['laugh', 'Eugenviar'], attach: ['attach', 'Adjuntar archivo'], gif: ['sparkle', 'GIF'], slots: ['calendar', 'Proponer fechas'], important: ['important', 'Importancia alta'], discard: ['trash', 'Descartar'] };
+  const ic = { send: ['send', 'Enviar'], eugenviar: ['laugh', 'Eugenviar'], later: ['clock', 'Programar envío'], attach: ['attach', 'Adjuntar archivo'], gif: ['sparkle', 'GIF'], slots: ['calendar', 'Proponer fechas'], important: ['important', 'Importancia alta'], discard: ['trash', 'Descartar'] };
   $$('[data-c]').forEach((b) => {
     const c = b.dataset.c;
     if (ic[c]) b.innerHTML = `${icon(ic[c][0])}<span>${ic[c][1]}</span>`;
@@ -66,6 +66,7 @@ function setupToolbar() {
 function action(c, btn) {
   if (c === 'send') return send();
   if (c === 'eugenviar') return send(eugenioChiste());
+  if (c === 'later') return scheduleSend();
   if (c === 'attach') return addFiles();
   if (c === 'gif') return showGifPicker();
   if (c === 'slots') return proposeSlots();
@@ -209,8 +210,57 @@ function bodyWithJoke(html, joke) {
   return box.innerHTML;
 }
 
-async function send(joke) {
+/** Programar el envío: el mensaje sale el día y a la hora elegidos. */
+async function scheduleSend() {
+  if (C.sending) return;
+  const accs = await invoke('list_accounts').catch(() => []);
+  const a = accs.find((x) => x.id === $('#from').value);
+  const local = a && (a.kind === 'imap' || a.kind === 'pop3');
+  const at = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
+  const monday = () => { const d = new Date(); const add = ((8 - d.getDay()) % 7) || 7; return at(add, 8); };
+  const inHour = new Date(Date.now() + 3600000);
+  const quick = [
+    ['Dentro de 1 hora', inHour],
+    ['Mañana a las 8:00', at(1, 8)],
+    ['Mañana a las 13:00', at(1, 13)],
+    ['El lunes a las 8:00', monday()],
+  ];
+  const fmt = (d) => d.toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const pad = (n) => String(n).padStart(2, '0');
+  const toInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const body = `<div class="sched-q">${quick.map(([l, d], i) => `<button class="btn" data-q="${i}" title="${esc(fmt(d))}">${esc(l)}</button>`).join('')}</div>
+    <div class="field"><label>Día y hora de envío</label><input type="datetime-local" id="schAt" value="${toInput(at(1, 8))}" min="${toInput(new Date())}"></div>
+    <p class="hint">${local
+      ? 'Esta cuenta es IMAP/POP3: Globex MailC guarda el mensaje y lo envía a esa hora. Si el programa está cerrado, sale al abrirlo. Puede cancelarlo con el botón derecho en la cuenta → Envíos programados.'
+      : 'El servidor de Exchange guarda el mensaje en la Bandeja de salida y lo envía a esa hora, aunque Globex MailC esté cerrado. Para cancelarlo, bórrelo de la Bandeja de salida antes de la hora.'}</p>
+    <div class="err-text" id="schErr"></div>`;
+  const when = await dialog('Programar envío', body, [
+    { label: 'Programar', primary: true, onClick: (close, _b, ov) => {
+      const d = new Date($('#schAt', ov).value);
+      if (isNaN(d) || d.getTime() < Date.now() + 60000) { $('#schErr', ov).textContent = 'Elija una hora futura (al menos dentro de un minuto).'; return; }
+      close(d);
+    } },
+    { label: 'Cancelar', value: null },
+  ], 460);
+  if (when) send(null, when);
+}
+// Los botones rápidos rellenan la fecha (delegado: el diálogo se crea al vuelo)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-q]');
+  if (!b || !$('#schAt')) return;
+  const ov = b.closest('.overlay');
+  const quickAt = [new Date(Date.now() + 3600000)];
+  const now = new Date();
+  const mk = (days, h) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d; };
+  quickAt.push(mk(1, 8), mk(1, 13), mk(((8 - now.getDay()) % 7) || 7, 8));
+  const d = quickAt[+b.dataset.q];
+  const pad = (n) => String(n).padStart(2, '0');
+  $('#schAt', ov).value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+});
+
+async function send(joke, sendAt) {
   if (typeof joke !== 'string') joke = null;
+  if (!(sendAt instanceof Date)) sendAt = null;
   if (C.sending) return;
   const to = parseAddresses($('#to').value), cc = parseAddresses($('#cc').value), bcc = parseAddresses($('#bcc').value);
   if (!to.length && !cc.length && !bcc.length) { toast('Agregue al menos un destinatario.', true); $('#to').focus(); return; }
@@ -237,12 +287,18 @@ async function send(joke) {
     subject: $('#subject').value, body_html: body, to, cc, bcc,
     attachments: C.attachments.map((path) => ({ path })),
     importance: C.importance, mode, reference_id: mode === 'new' ? null : C.refId,
+    send_at: sendAt ? Math.floor(sendAt.getTime() / 1000) : null,
   };
   C.sending = true;
   document.body.style.opacity = '.6';
-  $('#statusRight').innerHTML = `<span class="spin">${icon('sync')}</span><span>Enviando…</span>`;
+  $('#statusRight').innerHTML = `<span class="spin">${icon('sync')}</span><span>${sendAt ? 'Programando…' : 'Enviando…'}</span>`;
   try {
     await invoke('send_message', { account: from, message });
+    if (sendAt) {
+      document.body.style.opacity = '';
+      $('#statusRight').textContent = 'Programado para el ' + sendAt.toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      await new Promise((r) => setTimeout(r, 1400));
+    }
     closeWindow();
   } catch (e) {
     C.sending = false;

@@ -15,6 +15,13 @@ use serde::{Deserialize, Serialize};
 
 pub const TYPE_EWS: &str = "ews";
 pub const TYPE_GRAPH: &str = "graph";
+pub const TYPE_IMAP: &str = "imap";
+pub const TYPE_POP3: &str = "pop3";
+
+/// La cuenta inicia sesión con usuario y contraseña (EWS, IMAP y POP3).
+pub fn uses_password(kind: &str) -> bool {
+    matches!(kind, TYPE_EWS | TYPE_IMAP | TYPE_POP3)
+}
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_SERVICE: &str = "GlobexMailC";
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -54,6 +61,20 @@ pub struct AccountConfig {
     /// Dirección de la cuenta principal (con la que se inicia sesión)
     #[serde(default)]
     pub owner_email: String,
+    // IMAP / POP3: servidor de entrada y de salida (SMTP)
+    #[serde(default)]
+    pub in_host: String,
+    #[serde(default)]
+    pub in_port: u16,
+    /// ssl, starttls o none
+    #[serde(default)]
+    pub in_security: String,
+    #[serde(default)]
+    pub smtp_host: String,
+    #[serde(default)]
+    pub smtp_port: u16,
+    #[serde(default)]
+    pub smtp_security: String,
 }
 
 fn default_auth() -> String {

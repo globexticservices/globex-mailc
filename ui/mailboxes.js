@@ -143,5 +143,32 @@ function accountMenu(e, a) {
       { icon: 'people', label: 'Agregar buzón compartido o delegado…', action: () => showAddMailbox(a.id) },
       { icon: 'settings', label: 'Configuración de la cuenta…', action: () => showSettings(a.id) }];
   if (a.owner) items.push({ icon: 'settings', label: 'Configuración del buzón…', action: () => showSettings(a.id) });
+  // IMAP y POP3 no tienen buzones compartidos; sus envíos programados los guarda MailC
+  if (a.kind === 'imap' || a.kind === 'pop3') {
+    const i = items.findIndex((x) => x.icon === 'people');
+    if (i >= 0) items.splice(i, 1);
+    items.push({ icon: 'clock', label: 'Envíos programados…', action: () => showScheduled(a.id) });
+  }
   showMenu(e.clientX, e.clientY, items);
+}
+
+/** Envíos programados que guarda MailC (cuentas IMAP y POP3), con la opción de cancelarlos. */
+async function showScheduled(accId) {
+  const list = (await invoke('list_scheduled').catch(() => [])).filter((x) => !accId || x.account === accId);
+  const fmt = (t) => new Date(t * 1000).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const rows = list.length
+    ? list.map((x) => `<div class="sched-row"><div class="grow"><b>${esc(x.subject || '(sin asunto)')}</b><div class="hint">Para: ${esc(x.to.join(', '))} · ${esc(fmt(x.send_at))}</div>
+        ${x.last_error ? `<div class="err-text">Último intento: ${esc(x.last_error)}</div>` : ''}</div><button class="btn" data-cancel="${esc(x.id)}">Cancelar envío</button></div>`).join('')
+    : '<p>No hay envíos programados.</p>';
+  dialog('Envíos programados', `<p class="hint">Los mensajes de las cuentas IMAP y POP3 los envía Globex MailC a su hora: si el programa está cerrado, se envían al abrirlo.</p>${rows}`,
+    [{ label: 'Cerrar', primary: true }], 560);
+  const ov = $$('.overlay').pop();
+  $$('[data-cancel]', ov).forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog('Cancelar envío', 'El mensaje no se enviará y se borrará. ¿Continuar?', 'Cancelar envío'))) return;
+    try {
+      await invoke('cancel_scheduled', { id: b.dataset.cancel });
+      b.closest('.sched-row').style.display = 'none';
+      toast('Envío cancelado.');
+    } catch (x) { toast(String(x), true); }
+  }));
 }

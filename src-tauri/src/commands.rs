@@ -9,8 +9,8 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::accounts::{AccountConfig, TYPE_EWS, TYPE_GRAPH};
-use crate::backends::{ews::EwsClient, graph::GraphClient, oauth::Opener, Backend};
+use crate::accounts::{uses_password, AccountConfig, TYPE_EWS, TYPE_GRAPH, TYPE_IMAP, TYPE_POP3};
+use crate::backends::{ews::EwsClient, graph::GraphClient, imap::ImapClient, oauth::Opener, pop3::Pop3Client, Backend};
 use crate::html;
 use crate::models::{FileData, Folder, MailRule, MessageSummary, MessageView, OutgoingMessage, RuleRun, SearchQuery, Suggestion};
 use crate::state::{AccountRuntime, AccountView, AppState};
@@ -34,6 +34,8 @@ fn make_backend(app: &AppHandle, state: &AppState, cfg: &AccountConfig, password
     Ok(match cfg.kind.as_str() {
         TYPE_EWS => Backend::Ews(EwsClient::new(cfg.clone(), password.unwrap_or_default())?),
         TYPE_GRAPH => Backend::Graph(GraphClient::new(cfg.clone(), state.store.clone(), opener(app))?),
+        TYPE_IMAP => Backend::Imap(ImapClient::new(cfg.clone(), password.unwrap_or_default())?),
+        TYPE_POP3 => Backend::Pop3(Pop3Client::new(cfg.clone(), password.unwrap_or_default(), state.store.account_dir(&cfg.id))?),
         k => anyhow::bail!("Tipo de cuenta desconocido: {k}"),
     })
 }
@@ -41,7 +43,7 @@ fn make_backend(app: &AppHandle, state: &AppState, cfg: &AccountConfig, password
 /// Conecta una cuenta ya cargada. Para EWS sin contraseña guardada devuelve estado "needs_password".
 pub async fn connect_runtime(app: &AppHandle, state: &AppState, rt: &Arc<AccountRuntime>, password: Option<String>) -> anyhow::Result<()> {
     let cfg = rt.cfg();
-    let password = if cfg.kind == TYPE_EWS {
+    let password = if uses_password(&cfg.kind) {
         match password.or_else(|| state.store.get_secret(cfg.secret_id(), "password")) {
             Some(p) => Some(p),
             None => {
@@ -101,6 +103,18 @@ pub struct NewAccount {
     cache_months: u32,
     #[serde(default = "yes")]
     remember_password: bool,
+    #[serde(default)]
+    in_host: String,
+    #[serde(default)]
+    in_port: u16,
+    #[serde(default)]
+    in_security: String,
+    #[serde(default)]
+    smtp_host: String,
+    #[serde(default)]
+    smtp_port: u16,
+    #[serde(default)]
+    smtp_security: String,
 }
 fn yes() -> bool {
     true
@@ -134,8 +148,14 @@ pub async fn add_account(app: AppHandle, state: St<'_>, input: NewAccount) -> Re
         cache_months: input.cache_months,
         owner: String::new(),
         owner_email: String::new(),
+        in_host: input.in_host.trim().into(),
+        in_port: input.in_port,
+        in_security: input.in_security.clone(),
+        smtp_host: input.smtp_host.trim().into(),
+        smtp_port: input.smtp_port,
+        smtp_security: input.smtp_security.clone(),
     };
-    let pw = (cfg.kind == TYPE_EWS).then(|| input.password.clone());
+    let pw = uses_password(&cfg.kind).then(|| input.password.clone());
     let backend = make_backend(&app, &state, &cfg, pw.clone()).map_err(e)?;
     let name = match backend.connect().await {
         Ok(n) => n,
@@ -648,8 +668,13 @@ pub async fn send_message(app: AppHandle, state: St<'_>, account: String, messag
             .unwrap_or_else(|| "adjunto".into());
         files.push(FileData { name, content_type: mime_for(&a.path).into(), data, content_id: None });
     }
-    b.send(&message, &files).await.map_err(e)?;
     let now = chrono::Utc::now().timestamp();
+    // IMAP y POP3: el envío programado lo hace MailC a su hora (Exchange lo retiene en el servidor)
+    if b.is_internet() && message.send_at.is_some_and(|t| t > now + 30) {
+        crate::outbox::queue(&state.store, &account, &message, &files).map_err(e)?;
+        return Ok(());
+    }
+    b.send(&message, &files).await.map_err(e)?;
     // El original queda marcado como respondido o reenviado al momento (el servidor ya lo ha marcado;
     // la próxima sincronización lo confirma)
     let verb = match message.mode.as_str() {
@@ -710,6 +735,34 @@ pub async fn open_message_window(app: AppHandle, account: String, message: Strin
     new_window(&app, "view", q, if subject.is_empty() { "(sin asunto)".to_string() } else { subject }, (920.0, 780.0), None)
 }
 
+/// Enlaces que el contenido de un correo intenta abrir en una ventana nueva (target="_blank"):
+/// van al navegador. En macOS y Linux (WebKit) el iframe aislado del correo no ejecuta el
+/// manejador de clics de la página, así que el enlace llega por aquí.
+#[cfg(desktop)]
+pub fn external_links<'a, M: Manager<tauri::Wry>>(
+    app: &AppHandle,
+    b: WebviewWindowBuilder<'a, tauri::Wry, M>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    let app = app.clone();
+    b.on_new_window(move |url, _features| {
+        let s = url.to_string();
+        if s.starts_with("http://") || s.starts_with("https://") || s.starts_with("mailto:") {
+            let _ = open_url(app.clone(), s);
+        }
+        tauri::webview::NewWindowResponse::Deny
+    })
+}
+
+/// Ventana principal (se crea aquí y no desde tauri.conf.json para poder vigilar sus enlaces).
+pub fn create_main_window(app: &AppHandle) -> anyhow::Result<()> {
+    let cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or_else(|| anyhow::anyhow!("sin ventana main"))?;
+    let b = tauri::WebviewWindowBuilder::from_config(app, &cfg)?;
+    #[cfg(desktop)]
+    let b = external_links(app, b);
+    b.build()?;
+    Ok(())
+}
+
 /// Ventana nueva del programa (redactar, ver un mensaje).
 #[cfg(desktop)]
 fn new_window(app: &AppHandle, kind: &str, url: String, title: String, size: (f64, f64), min: Option<(f64, f64)>) -> Res<()> {
@@ -721,7 +774,7 @@ fn new_window(app: &AppHandle, kind: &str, url: String, title: String, size: (f6
     if let Some((w, h)) = min {
         b = b.min_inner_size(w, h);
     }
-    b.build().map_err(e)?;
+    external_links(app, b).build().map_err(e)?;
     Ok(())
 }
 
@@ -1163,7 +1216,16 @@ pub async fn add_mailbox(app: AppHandle, state: St<'_>, owner: String, email: St
         cache_months: cache_months.unwrap_or(oc.cache_months),
         owner: owner.clone(),
         owner_email: oc.email.clone(),
+        in_host: oc.in_host.clone(),
+        in_port: oc.in_port,
+        in_security: oc.in_security.clone(),
+        smtp_host: oc.smtp_host.clone(),
+        smtp_port: oc.smtp_port,
+        smtp_security: oc.smtp_security.clone(),
     };
+    if matches!(cfg.kind.as_str(), TYPE_IMAP | TYPE_POP3) {
+        return Err("Las cuentas IMAP y POP3 no tienen buzones compartidos: agregue la otra dirección como una cuenta más.".into());
+    }
     let pw = if cfg.kind == TYPE_EWS {
         Some(state.store.get_secret(&owner, "password").ok_or("Conecte primero la cuenta principal guardando la contraseña.")?)
     } else {
@@ -1190,4 +1252,33 @@ pub async fn add_mailbox(app: AppHandle, state: St<'_>, owner: String, email: St
     rt.set_status(&app, "connected", "");
     sync::spawn_sync(app.clone(), rt.clone(), true);
     Ok(rt.view())
+}
+
+// ====================================================================== orden de los buzones y envíos programados
+/// Nuevo orden de las cuentas y buzones en el panel de carpetas (arrastrándolos).
+#[tauri::command]
+pub fn reorder_accounts(state: St, ids: Vec<String>) -> Res<()> {
+    {
+        let mut order = state.order.write().unwrap();
+        let mut next: Vec<String> = ids.into_iter().filter(|i| order.contains(i)).collect();
+        next.dedup();
+        for id in order.iter() {
+            if !next.contains(id) {
+                next.push(id.clone());
+            }
+        }
+        *order = next;
+    }
+    state.save().map_err(e)
+}
+
+/// Envíos programados que guarda MailC (cuentas IMAP y POP3).
+#[tauri::command]
+pub fn list_scheduled(state: St) -> Vec<crate::outbox::Scheduled> {
+    crate::outbox::list(&state.store)
+}
+
+#[tauri::command]
+pub fn cancel_scheduled(state: St, id: String) -> Res<()> {
+    crate::outbox::cancel(&state.store, &id).map_err(e)
 }

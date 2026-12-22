@@ -118,6 +118,9 @@ fn respond_to(req_body: &str) -> String {
             .collect();
         return soap(&format!(r#"<m:GetItemResponse {NS}><m:ResponseMessages>{items}</m:ResponseMessages></m:GetItemResponse>"#));
     }
+    if req_body.contains("<m:SendItem") {
+        return ok("SendItem", "");
+    }
     if req_body.contains("<m:Subscribe>") {
         return ok("Subscribe", "<m:SubscriptionId>SUB1</m:SubscriptionId><m:Watermark>W</m:Watermark>");
     }
@@ -253,6 +256,7 @@ fn account(url: &str) -> AccountConfig {
         cache_months: 12,
         owner: String::new(),
         owner_email: String::new(),
+        in_host: String::new(), in_port: 0, in_security: String::new(), smtp_host: String::new(), smtp_port: 0, smtp_security: String::new(),
     }
 }
 
@@ -394,4 +398,43 @@ async fn ews_streaming_notifications() {
     assert!(got[0].new_mail && got[0].folders.contains("INBOX"));
     let req = REQS.lock().unwrap().iter().rev().find(|b| b.contains("<m:GetStreamingEvents>")).cloned().unwrap();
     assert!(req.contains("<t:SubscriptionId>SUB1</t:SubscriptionId>") && req.contains("<m:ConnectionTimeout>10</m:ConnectionTimeout>"));
+}
+#[tokio::test]
+async fn ews_scheduled_send() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://127.0.0.1:{}/EWS/Exchange.asmx", listener.local_addr().unwrap().port());
+    tokio::spawn(serve(listener, Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))));
+    let c = EwsClient::new(account(&url), "secreto".into()).unwrap();
+    let at = chrono::Utc::now().timestamp() + 86_400;
+    let mut m = crate::models::OutgoingMessage {
+        subject: "Programado nuevo XYZ".into(),
+        body_html: "<p>hola</p>".into(),
+        to: vec!["ana@globex.es".into()],
+        cc: vec![],
+        bcc: vec![],
+        attachments: vec![],
+        importance: "normal".into(),
+        mode: "new".into(),
+        reference_id: None,
+        send_at: Some(at),
+    };
+    c.send(&m, &[]).await.unwrap();
+    let reqs = REQS.lock().unwrap().clone();
+    let create = reqs.iter().find(|r| r.contains("Programado nuevo XYZ")).expect("CreateItem");
+    assert!(create.contains("SendAndSaveCopy") && create.contains(r#"PropertyTag="0x3FEF""#));
+    let i_imp = create.find("<t:Importance>").unwrap();
+    let i_ext = create.find("<t:ExtendedProperty>").unwrap();
+    let i_to = create.find("<t:ToRecipients>").unwrap();
+    assert!(i_imp < i_ext && i_ext < i_to, "orden del esquema de EWS");
+
+    // Respuesta programada: borrador, UpdateItem con la hora y SendItem (ReplyToItem no admite la propiedad)
+    m.subject = "Programado respuesta XYZ".into();
+    m.mode = "reply".into();
+    m.reference_id = Some("M1".into());
+    let _ = c.send(&m, &[]).await;
+    let reqs = REQS.lock().unwrap().clone();
+    let pos = reqs.iter().position(|r| r.contains("Programado respuesta XYZ")).expect("ReplyToItem");
+    assert!(reqs[pos].contains(r#"MessageDisposition="SaveOnly""#) && !reqs[pos].contains("0x3FEF"));
+    assert!(reqs[pos..].iter().any(|r| r.contains("<m:UpdateItem") && r.contains("0x3FEF")), "UpdateItem con la hora");
+    assert!(reqs[pos..].iter().any(|r| r.contains("<m:SendItem")));
 }

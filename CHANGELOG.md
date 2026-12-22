@@ -3,6 +3,18 @@
 También en la aplicación: **Ayuda → Novedades**, que se abre sola una vez después de cada actualización.
 Se mantiene en sintonía con `ui/changelog.js`.
 
+## 2.0.30 — 22/12/2026
+
+- **Cuentas IMAP y POP3** (deseo de los usuarios):
+  - Backends nuevos `backends/imap.rs` (async-imap), `backends/pop3.rs` (cliente propio) y `backends/smtp.rs` (cliente propio con STARTTLS/TLS y AUTH PLAIN o LOGIN), sobre `backends/net.rs` (rustls con ring; raíces del sistema más las de Mozilla; «Verificar el certificado SSL» desactivable).
+  - MIME con mail-parser (lectura; las imágenes `cid:` se guardan como `data:` dentro del HTML) y mail-builder (envío; In-Reply-To/References en las respuestas, cita del original y adjuntos al reenviar).
+  - IMAP: ids «UIDVALIDITY.UID.carpeta»; carpetas especiales por RFC 6154 o por nombre; MOVE o COPY+EXPUNGE; copia en Enviados por APPEND salvo en Gmail/Microsoft 365/Outlook.com; \Answered y $Forwarded. Dos conexiones (usuario y fondo) con NOOP y reconexión.
+  - POP3: solo Bandeja de entrada; leído y marcado en `pop3.json` de la cuenta; la primera vez, el correo de hace más de una semana entra como leído; eliminar = DELE.
+  - Sin reglas, calendario, contactos ni tareas (macro `internet_account!`). Probado de punta a punta contra GreenMail (`tests::greenmail_imap_pop3_smtp`, `--ignored`).
+- **Envío programado** (deseo de los usuarios): `OutgoingMessage.send_at`. EWS y Graph ponen `PidTagDeferredSendTime` (0x3FEF) y el servidor lo retiene; en EWS las respuestas y reenvíos van por borrador + `UpdateItem` porque `ReplyToItem` no admite propiedades extendidas. IMAP/POP3: cola local `programados/` (`outbox.rs`) que se revisa cada 30 s; comandos `list_scheduled` y `cancel_scheduled`.
+- **Ordenar buzones arrastrando** (deseo de los usuarios): cabeceras de cuenta arrastrables en el panel; comando `reorder_accounts`.
+- **Enlaces en macOS y Linux** (fallo comunicado por un usuario): WebKit no ejecuta el manejador de clics de la página dentro del iframe aislado sin `allow-scripts`. El iframe lleva ahora `allow-popups`, todos los enlaces `target=_blank`, y la ventana principal se crea en código (`create_main_window`, `"create": false`) con `on_new_window`, que abre la URL en el navegador y deniega la ventana. Igual en las ventanas de redactar y de mensaje.
+
 ## 2.0.29 — 18/12/2026
 
 - **Calendario** (`ui/calplus.js`):

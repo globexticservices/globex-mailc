@@ -307,7 +307,10 @@ const confirmDialog = (title, text, ok = 'Aceptar') =>
  */
 function setFrameHtml(iframe, html, opts = {}) {
   const remote = opts.remote !== false;
-  iframe.setAttribute('sandbox', 'allow-same-origin');
+  // allow-popups: en WebKit (macOS, Linux) los manejadores de clics no se ejecutan dentro del iframe
+  // aislado; el enlace pide entonces una ventana nueva, que el programa abre en el navegador.
+  // Sin allow-scripts el correo sigue sin poder ejecutar nada.
+  iframe.setAttribute('sandbox', 'allow-same-origin allow-popups');
   const policy = remote
     // Sin «Referer»: muchos servidores de imágenes rechazan las peticiones que vienen de otra web
     ? '<meta name="referrer" content="no-referrer">'
@@ -326,6 +329,8 @@ function setFrameHtml(iframe, html, opts = {}) {
     const doc = iframe.contentDocument;
     if (!doc) return;
     if (remote) rescueImages(doc);
+    // Todos los enlaces, a una ventana nueva (el correo puede traer target="_self" o "_top")
+    doc.querySelectorAll('a[href]').forEach((a) => { if (!a.getAttribute('href').startsWith('#')) a.target = '_blank'; });
     doc.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a[href]');
       if (!a) return;

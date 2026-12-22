@@ -102,12 +102,12 @@ function stAccountCard(a) {
   return `<div class="st-acc" data-accid="${a.id}">
     <div class="st-acc-head">
       ${avatarHtml({ name: a.label, email: a.email })}
-      <div class="st-acc-main"><b>${esc(a.label)}</b><span>${esc(a.email)} · ${a.kind === 'ews' ? 'Exchange Server' : 'Microsoft 365'}</span></div>
+      <div class="st-acc-main"><b>${esc(a.label)}</b><span>${esc(a.email)} · ${({ ews: 'Exchange Server', graph: 'Microsoft 365', imap: 'IMAP', pop3: 'POP3' })[a.kind] || a.kind}</span></div>
       ${stStatus(a)}
       <button class="btn sm" data-detail="${a.id}">Configurar</button>
     </div>
     <div class="st-detail" data-detail-of="${a.id}"></div>
-    <div class="st-mbx">
+    <div class="st-mbx ${a.kind === 'imap' || a.kind === 'pop3' ? 'hidden' : ''}">
       <div class="st-mbx-title">Buzones compartidos y delegados</div>
       <div class="st-mbx-list" data-mbx-of="${a.id}">${stMailboxRows(a, extras)}</div>
       <button class="link" data-addmbx="${a.id}">+ Agregar otro buzón por su dirección…</button>

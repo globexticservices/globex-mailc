@@ -319,7 +319,7 @@ function renderTree() {
     const own = a.owner && S.accounts.find((x) => x.id === a.owner);
     const tip = own ? `Buzón ${a.email}, abierto con la cuenta ${own.email}` : a.email;
     html += `<div class="acc ${collapsed ? 'collapsed' : ''} ${a.owner ? 'extra' : ''}" data-acc="${a.id}">
-      <div class="acc-head" data-acc-toggle="${a.id}"><span class="caret">${icon('chevdown')}</span>${icon(a.owner ? 'people' : 'account')}
+      <div class="acc-head f-acc" data-acc-toggle="${a.id}" draggable="true" title="Arrastre para cambiar el orden"><span class="caret">${icon('chevdown')}</span>${icon(a.owner ? 'people' : 'account')}
         <span class="name" title="${esc(tip)}">${esc(a.label)}</span>${a.owner ? '<span class="acc-tag" title="Buzón compartido o delegado">compartido</span>' : ''}</div>${msg}
       <div class="acc-tree">${renderFolders(a.id, folders, null, 0)}</div></div>`;
   }
@@ -361,6 +361,7 @@ function renderTree() {
       { icon: 'rules', label: 'Reglas…', action: () => showRules(it.dataset.acc) },
     ]);
   };
+  setupAccountDrag(root);
   $$('.f-item', root).forEach((el) => {
     el.addEventListener('dragover', (e) => {
       if (!e.dataTransfer.types.includes('application/x-mailc')) return;
@@ -374,6 +375,43 @@ function renderTree() {
       if (!data || data.account !== el.dataset.acc || data.folder === el.dataset.fid) { if (data) toast('Solo se puede mover dentro de la misma cuenta.', true); return; }
       e.preventDefault();
       moveTo(data.ids, el.dataset.fid);
+    });
+  });
+}
+
+/** Ordenar las cuentas y los buzones arrastrando su cabecera en el panel de carpetas. */
+function setupAccountDrag(root) {
+  const ACC = 'application/x-mailc-acc';
+  const clear = () => $$('.f-acc', root).forEach((h) => h.classList.remove('drag-over', 'below', 'dragging'));
+  $$('.f-acc', root).forEach((h) => {
+    h.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData(ACC, h.dataset.accToggle);
+      e.dataTransfer.effectAllowed = 'move';
+      h.classList.add('dragging');
+    });
+    h.addEventListener('dragend', clear);
+    h.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer.types.includes(ACC)) return;
+      e.preventDefault();
+      const r = h.getBoundingClientRect();
+      $$('.f-acc', root).forEach((x) => x !== h && x.classList.remove('drag-over', 'below'));
+      h.classList.add('drag-over');
+      h.classList.toggle('below', e.clientY > r.top + r.height / 2);
+    });
+    h.addEventListener('dragleave', () => h.classList.remove('drag-over', 'below'));
+    h.addEventListener('drop', (e) => {
+      const from = e.dataTransfer.getData(ACC);
+      if (!from) return;
+      e.preventDefault();
+      const below = h.classList.contains('below');
+      clear();
+      const to = h.dataset.accToggle;
+      if (from === to) return;
+      const ids = S.accounts.map((a) => a.id).filter((id) => id !== from);
+      ids.splice(ids.indexOf(to) + (below ? 1 : 0), 0, from);
+      S.accounts.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      renderTree();
+      invoke('reorder_accounts', { ids }).catch((x) => toast(String(x), true));
     });
   });
 }
@@ -1024,7 +1062,7 @@ async function showAddAccount() {
       <div class="field"><label>Inquilino (tenant)</label><input type="text" id="aTenant" value="organizations">
         <span class="hint">«organizations», su dominio (empresa.onmicrosoft.com) o el Id. del inquilino.</span></div>`;
   const body = `
-    <div class="seg"><button data-kind="graph" class="active">Exchange Online / Microsoft 365</button><button data-kind="ews">Exchange Server (on-premise)</button></div>
+    <div class="seg"><button data-kind="graph" class="active">Exchange Online / Microsoft 365</button><button data-kind="ews">Exchange Server (on-premise)</button><button data-kind="mail">IMAP / POP3</button></div>
     <div class="field"><label>Correo electrónico</label><input type="email" id="aEmail" placeholder="usuario@globex.es"></div>
     <div class="field"><label>Nombre para mostrar (opcional)</label><input type="text" id="aName"></div>
     <div id="kGraph">
@@ -1046,6 +1084,25 @@ async function showAddAccount() {
       <label class="check"><input type="checkbox" id="aVerify" checked> Verificar el certificado SSL del servidor</label>
       <label class="check"><input type="checkbox" id="aRemember" checked> Recordar la contraseña (cifrada en este equipo)</label>
     </div>
+    <div id="kMail" class="hidden">
+      <div class="help">Para Gmail, iCloud o Yahoo use una <b>contraseña de aplicación</b>: la contraseña normal no sirve si tiene la verificación en dos pasos.
+        Las cuentas IMAP y POP3 no tienen calendario, contactos, tareas ni reglas en el servidor.</div>
+      <div class="field"><label>Tipo</label><select id="mProto"><option value="imap">IMAP (recomendado: carpetas y estado sincronizados)</option><option value="pop3">POP3 (solo Bandeja de entrada)</option></select></div>
+      <div class="field"><label>Usuario</label><input type="text" id="mUser" placeholder="Vacío = la dirección de correo"></div>
+      <div class="field"><label>Contraseña</label><input type="password" id="mPass"></div>
+      <div class="mail-srv">
+        <div class="field"><label>Servidor de entrada</label><input type="text" id="mInHost" placeholder="imap.empresa.com"></div>
+        <div class="field"><label>Puerto</label><input type="number" id="mInPort" placeholder="993"></div>
+        <div class="field"><label>Seguridad</label><select id="mInSec"><option value="ssl">SSL/TLS</option><option value="starttls">STARTTLS</option><option value="none">Ninguna</option></select></div>
+      </div>
+      <div class="mail-srv">
+        <div class="field"><label>Servidor de salida (SMTP)</label><input type="text" id="mOutHost" placeholder="smtp.empresa.com"></div>
+        <div class="field"><label>Puerto</label><input type="number" id="mOutPort" placeholder="587"></div>
+        <div class="field"><label>Seguridad</label><select id="mOutSec"><option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">Ninguna</option></select></div>
+      </div>
+      <label class="check"><input type="checkbox" id="mVerify" checked> Verificar el certificado SSL del servidor</label>
+      <label class="check"><input type="checkbox" id="mRemember" checked> Recordar la contraseña (cifrada en este equipo)</label>
+    </div>
     <div class="field" style="margin-top:12px"><label>Correo que se mantendrá sin conexión (caché local)</label>
       <select id="aMonths">${cacheOptions(12)}</select></div>
     <div class="err-text" id="aErr"></div>`;
@@ -1053,6 +1110,34 @@ async function showAddAccount() {
     {
       label: 'Conectar', primary: true, onClick: async (close, btn, ov) => {
         const v = (id) => $('#' + id, ov).value.trim();
+        if (kind === 'mail') {
+          const mi = {
+            kind: v('mProto'), email: v('aEmail'), displayName: v('aName'), username: v('mUser'), password: $('#mPass', ov).value,
+            inHost: v('mInHost'), inPort: +v('mInPort') || 0, inSecurity: $('#mInSec', ov).value,
+            smtpHost: v('mOutHost'), smtpPort: +v('mOutPort') || 0, smtpSecurity: $('#mOutSec', ov).value,
+            verifySsl: $('#mVerify', ov).checked, rememberPassword: $('#mRemember', ov).checked, cacheMonths: +$('#aMonths', ov).value,
+          };
+          if (!mi.email || !mi.password || !mi.inHost || !mi.smtpHost) {
+            $('#aErr', ov).textContent = 'Complete el correo, la contraseña y los dos servidores.';
+            return;
+          }
+          btn.disabled = true;
+          $('#aErr', ov).style.color = 'var(--text2)';
+          $('#aErr', ov).textContent = 'Conectando con ' + mi.inHost + '…';
+          try {
+            const view = await invoke('add_account', { input: snake(mi) });
+            close(true);
+            upsertAccount(view);
+            renderTree();
+            toast('Cuenta agregada. Descargando el correo a la caché local…');
+            setTimeout(() => loadFolders(view.id), 1500);
+          } catch (e) {
+            btn.disabled = false;
+            $('#aErr', ov).style.color = '';
+            $('#aErr', ov).textContent = String(e);
+          }
+          return;
+        }
         const input = {
           kind, email: v('aEmail'), displayName: v('aName'), clientId: v('aClient'), tenant: v('aTenant'),
           username: v('aUser'), password: $('#aPass', ov).value, server: v('aServer'), ewsUrl: v('aUrl'),
@@ -1090,7 +1175,53 @@ async function showAddAccount() {
     $$('.seg button', ov).forEach((x) => x.classList.toggle('active', x === b));
     $('#kGraph', ov).classList.toggle('hidden', kind !== 'graph');
     $('#kEws', ov).classList.toggle('hidden', kind !== 'ews');
+    $('#kMail', ov).classList.toggle('hidden', kind !== 'mail');
+    if (kind === 'mail') mailGuess(ov);
   }));
+  $('#aEmail', ov).addEventListener('change', () => kind === 'mail' && mailGuess(ov));
+  $('#mProto', ov).addEventListener('change', () => mailGuess(ov, true));
+  $('#mInSec', ov).addEventListener('change', () => { $('#mInPort', ov).value = mailPort($('#mProto', ov).value, $('#mInSec', ov).value); });
+  $('#mOutSec', ov).addEventListener('change', () => { $('#mOutPort', ov).value = mailPort('smtp', $('#mOutSec', ov).value); });
+}
+
+// Servidores de los proveedores más comunes; para los demás, imap./pop./smtp. + dominio
+const MAIL_PROVIDERS = {
+  'gmail.com': ['imap.gmail.com', 'pop.gmail.com', 'smtp.gmail.com'],
+  'googlemail.com': ['imap.gmail.com', 'pop.gmail.com', 'smtp.gmail.com'],
+  'outlook.com': ['outlook.office365.com', 'outlook.office365.com', 'smtp-mail.outlook.com'],
+  'hotmail.com': ['outlook.office365.com', 'outlook.office365.com', 'smtp-mail.outlook.com'],
+  'hotmail.es': ['outlook.office365.com', 'outlook.office365.com', 'smtp-mail.outlook.com'],
+  'live.com': ['outlook.office365.com', 'outlook.office365.com', 'smtp-mail.outlook.com'],
+  'yahoo.com': ['imap.mail.yahoo.com', 'pop.mail.yahoo.com', 'smtp.mail.yahoo.com'],
+  'yahoo.es': ['imap.mail.yahoo.com', 'pop.mail.yahoo.com', 'smtp.mail.yahoo.com'],
+  'icloud.com': ['imap.mail.me.com', '', 'smtp.mail.me.com'],
+  'me.com': ['imap.mail.me.com', '', 'smtp.mail.me.com'],
+  'gmx.es': ['imap.gmx.es', 'pop.gmx.es', 'mail.gmx.es'],
+  'gmx.com': ['imap.gmx.com', 'pop.gmx.com', 'mail.gmx.com'],
+  'zoho.com': ['imap.zoho.eu', 'pop.zoho.eu', 'smtp.zoho.eu'],
+  'ionos.es': ['imap.ionos.es', 'pop.ionos.es', 'smtp.ionos.es'],
+};
+const mailPort = (proto, sec) => ({ imap: { ssl: 993, starttls: 143, none: 143 }, pop3: { ssl: 995, starttls: 110, none: 110 }, smtp: { ssl: 465, starttls: 587, none: 25 } })[proto][sec];
+
+/** Rellena los servidores a partir del dominio del correo (sin pisar lo que el usuario haya escrito). */
+function mailGuess(ov, protoChanged) {
+  const email = $('#aEmail', ov).value.trim().toLowerCase();
+  const dom = email.split('@')[1];
+  const proto = $('#mProto', ov).value;
+  const p = MAIL_PROVIDERS[dom];
+  const inH = $('#mInHost', ov), outH = $('#mOutHost', ov);
+  if (dom && (!inH.value || inH.dataset.auto === '1' || protoChanged)) {
+    inH.value = p ? (proto === 'imap' ? p[0] : p[1]) : `${proto === 'imap' ? 'imap' : 'pop'}.${dom}`;
+    inH.dataset.auto = '1';
+  }
+  if (dom && (!outH.value || outH.dataset.auto === '1')) {
+    outH.value = p ? p[2] : `smtp.${dom}`;
+    outH.dataset.auto = '1';
+  }
+  $('#mInPort', ov).value = mailPort(proto, $('#mInSec', ov).value);
+  if (!$('#mOutPort', ov).value) $('#mOutPort', ov).value = mailPort('smtp', $('#mOutSec', ov).value);
+  inH.oninput = () => { inH.dataset.auto = ''; };
+  outH.oninput = () => { outH.dataset.auto = ''; };
 }
 
 const snake = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()), v]));
@@ -1197,6 +1328,7 @@ function setupEvents() {
   });
   listen('action-error', ({ payload }) => toast(String(payload), true));
   listen('compose-to', ({ payload }) => compose('new', null, payload));
+  listen('scheduled-sent', ({ payload }) => toast(`Enviado el mensaje programado «${payload.subject || '(sin asunto)'}».`));
 }
 
 document.addEventListener('keydown', (e) => {

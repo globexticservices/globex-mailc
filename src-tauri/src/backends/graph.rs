@@ -749,7 +749,7 @@ impl GraphClient {
             _ => (self.req(Method::POST, "/me/messages", Some(&json!({"subject": m.subject}))).await?, m.body_html.clone()),
         };
         let id = draft["id"].as_str().ok_or_else(|| anyhow!("No se pudo crear el borrador"))?.to_string();
-        let patch = json!({
+        let mut patch = json!({
             "subject": m.subject,
             "toRecipients": recips(&m.to),
             "ccRecipients": recips(&m.cc),
@@ -757,6 +757,10 @@ impl GraphClient {
             "importance": m.importance,
             "body": {"contentType": "html", "content": content},
         });
+        // Envío programado: Exchange Online lo retiene en la Bandeja de salida hasta esa hora
+        if let Some(d) = m.send_at.filter(|t| *t > chrono::Utc::now().timestamp() + 30).and_then(|t| chrono::DateTime::from_timestamp(t, 0)) {
+            patch["singleValueExtendedProperties"] = json!([{ "id": "SystemTime 0x3FEF", "value": d.format("%Y-%m-%dT%H:%M:%SZ").to_string() }]);
+        }
         self.req(Method::PATCH, &format!("/me/messages/{id}"), Some(&patch)).await?;
         for f in files {
             self.add_attachment(&id, f).await?;

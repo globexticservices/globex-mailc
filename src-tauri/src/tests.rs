@@ -168,6 +168,7 @@ fn seed_demo_profile() {
         cache_months: 12,
         owner: String::new(),
         owner_email: String::new(),
+        in_host: String::new(), in_port: 0, in_security: String::new(), smtp_host: String::new(), smtp_port: 0, smtp_security: String::new(),
     };
     store.save_accounts(&[cfg.clone()]).unwrap();
     store.set_secret("demo", "password", "demo").unwrap();
@@ -335,7 +336,7 @@ fn habitual_people_and_free_slots() {
     let cfg = AccountConfig {
         id: "a1".into(), kind: "ews".into(), email: "yo@empresa.test".into(), display_name: String::new(), username: String::new(),
         server: String::new(), ews_url: String::new(), auth_type: "NTLM".into(), verify_ssl: true, client_id: String::new(),
-        tenant: String::new(), cache_months: 12, owner: String::new(), owner_email: String::new(),
+        tenant: String::new(), cache_months: 12, owner: String::new(), owner_email: String::new(), in_host: String::new(), in_port: 0, in_security: String::new(), smtp_host: String::new(), smtp_port: 0, smtp_security: String::new(),
     };
     let rt = AccountRuntime::open(&store, cfg, book.clone()).unwrap();
     let f = |id: &str, kind: &str| Folder { id: id.into(), parent_id: None, name: id.into(), kind: kind.into(), unread: 0, total: 0 };
@@ -413,4 +414,119 @@ fn habitual_people_and_free_slots() {
     drop(state);
     drop(rt);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Cuenta IMAP/POP3 contra un servidor de pruebas local (GreenMail:
+/// `java -Dgreenmail.setup.test.all -Dgreenmail.users=pedro:secreto@example.com -jar greenmail-standalone.jar`).
+#[cfg(test)]
+fn internet_cfg(kind: &str, in_port: u16, in_sec: &str) -> crate::accounts::AccountConfig {
+    crate::accounts::AccountConfig {
+        id: format!("t{kind}"),
+        kind: kind.into(),
+        email: "pedro@example.com".into(),
+        display_name: "Pedro Prueba".into(),
+        username: "pedro".into(),
+        server: String::new(),
+        ews_url: String::new(),
+        auth_type: String::new(),
+        verify_ssl: false,
+        client_id: String::new(),
+        tenant: String::new(),
+        cache_months: 12,
+        owner: String::new(),
+        owner_email: String::new(),
+        in_host: "127.0.0.1".into(),
+        in_port,
+        in_security: in_sec.into(),
+        smtp_host: "127.0.0.1".into(),
+        smtp_port: 3465,
+        smtp_security: "ssl".into(),
+    }
+}
+
+#[tokio::test]
+#[ignore]
+async fn greenmail_imap_pop3_smtp() {
+    use crate::backends::imap::ImapClient;
+    use crate::backends::pop3::Pop3Client;
+    use crate::models::{FileData, OutgoingMessage};
+    let out = |subject: &str, mode: &str, rid: Option<String>| OutgoingMessage {
+        subject: subject.into(),
+        body_html: "<p>Hola <b>mundo</b> con eñe</p>".into(),
+        to: vec!["pedro@example.com".into()],
+        cc: vec![],
+        bcc: vec![],
+        attachments: vec![],
+        importance: "high".into(),
+        mode: mode.into(),
+        reference_id: rid,
+        send_at: None,
+    };
+    // IMAP sobre TLS directo (certificado autofirmado de GreenMail)
+    let imap = ImapClient::new(internet_cfg("imap", 3993, "ssl"), "secreto".into()).unwrap();
+    assert_eq!(imap.connect().await.unwrap(), "Pedro Prueba");
+    let file = FileData { name: "notas.txt".into(), content_type: "text/plain".into(), data: b"contenido".to_vec(), content_id: None };
+    imap.send(&out("Prueba IMAP ñ", "new", None), &[file]).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let folders = imap.list_folders().await.unwrap();
+    println!("carpetas: {:?}", folders.iter().map(|f| (&f.id, &f.kind, f.total)).collect::<Vec<_>>());
+    let st = imap.list_states("INBOX", None).await.unwrap();
+    assert!(!st.is_empty(), "INBOX vacío");
+    let ids: Vec<String> = st.iter().map(|s| s.id.clone()).collect();
+    let items = imap.get_items(&ids, "INBOX").await.unwrap();
+    let m = items.iter().find(|m| m.subject == "Prueba IMAP ñ").expect("mensaje enviado");
+    assert_eq!(m.importance, "high");
+    assert!(m.body_html.contains("eñe"));
+    assert_eq!(m.attachments.len(), 1);
+    assert_eq!(imap.get_attachment(&m.id, &m.attachments[0].id).await.unwrap(), b"contenido");
+    imap.set_read(&[m.id.clone()], true).await.unwrap();
+    imap.set_flag(&[m.id.clone()], true).await.unwrap();
+    let st2 = imap.list_states("INBOX", None).await.unwrap();
+    let s2 = st2.iter().find(|s| s.id == m.id).unwrap();
+    assert!(s2.is_read && s2.flagged);
+    // Responder: cita, In-Reply-To y \Answered
+    imap.send(&out("Re: Prueba IMAP ñ", "reply", Some(m.id.clone())), &[]).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let s3 = imap.list_states("INBOX", None).await.unwrap();
+    assert_eq!(s3.iter().find(|s| s.id == m.id).unwrap().verb, 102);
+    let all = imap.get_items(&s3.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "INBOX").await.unwrap();
+    let reply = all.iter().find(|x| x.subject == "Re: Prueba IMAP ñ").expect("respuesta");
+    assert!(reply.body_html.contains("mundo"), "la respuesta cita el original");
+    let hdr = imap.headers(&reply.id).await.unwrap();
+    assert!(hdr.contains("In-Reply-To"), "{hdr}");
+    // Carpeta nueva con acentos, mover y eliminar
+    let fname = format!("Facturación {}", &uuid::Uuid::new_v4().simple().to_string()[..6]);
+    let f = imap.create_folder(None, &fname).await.unwrap();
+    imap.move_items(&[reply.id.clone()], &f).await.unwrap();
+    let moved = imap.list_states(&f, None).await.unwrap();
+    assert_eq!(moved.len(), 1);
+    assert!(imap.list_folders().await.unwrap().iter().any(|x| x.name == fname));
+    imap.delete(&[moved[0].id.clone()], true).await.unwrap();
+    assert!(imap.list_states(&f, None).await.unwrap().is_empty());
+    let found = imap.search("mundo", &["INBOX".to_string()]).await.unwrap();
+    assert!(!found.is_empty());
+    let older = imap.list_older("INBOX", None, 0, 10).await.unwrap();
+    assert!(!older.is_empty());
+
+    // POP3 con STARTTLS no está en GreenMail: TLS directo
+    let dir = std::env::temp_dir().join(format!("mailc-pop-{}", uuid::Uuid::new_v4().simple()));
+    let pop = Pop3Client::new(internet_cfg("pop3", 3995, "ssl"), "secreto".into(), dir).unwrap();
+    pop.connect().await.unwrap();
+    let ps = pop.list_states("INBOX", None).await.unwrap();
+    assert!(!ps.is_empty(), "POP3 vacío");
+    let pm = pop.get_items(&ps.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "INBOX").await.unwrap();
+    assert_eq!(pm.len(), ps.len());
+    pop.set_read(&[ps[0].id.clone()], true).await.unwrap();
+    assert!(pop.list_states("INBOX", None).await.unwrap().iter().find(|s| s.id == ps[0].id).unwrap().is_read);
+    let before = ps.len();
+    pop.delete(&[ps[0].id.clone()], false).await.unwrap();
+    assert_eq!(pop.list_states("INBOX", None).await.unwrap().len(), before - 1);
+    // Sin cifrar y con STARTTLS en SMTP (puerto 3025 de GreenMail no tiene STARTTLS: sin cifrar)
+    let mut plain = internet_cfg("imap", 3143, "none");
+    plain.smtp_port = 3025;
+    plain.smtp_security = "none".into();
+    let i2 = ImapClient::new(plain, "secreto".into()).unwrap();
+    i2.connect().await.unwrap();
+    i2.send(&out("Sin cifrar", "new", None), &[]).await.unwrap();
+    // (GreenMail acepta cualquier contraseña: el rechazo no se puede probar con él)
 }

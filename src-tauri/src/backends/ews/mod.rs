@@ -960,6 +960,18 @@ impl EwsClient {
             recipients("BccRecipients", &m.bcc),
             self.from_xml()
         );
+        // Envío programado: Exchange lo retiene en la Bandeja de salida hasta esa hora
+        let deferred = m
+            .send_at
+            .filter(|t| *t > chrono::Utc::now().timestamp() + 30)
+            .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+            .map(|d| {
+                format!(
+                    r#"<t:ExtendedProperty><t:ExtendedFieldURI PropertyTag="0x3FEF" PropertyType="SystemTime"/><t:Value>{}</t:Value></t:ExtendedProperty>"#,
+                    d.format("%Y-%m-%dT%H:%M:%SZ")
+                )
+            })
+            .unwrap_or_default();
         let item = match (m.mode.as_str(), &m.reference_id) {
             (mode @ ("reply" | "reply_all" | "forward"), Some(rid)) => {
                 let tag = match mode {
@@ -977,12 +989,15 @@ impl EwsClient {
                 )
             }
             _ => format!(
-                r#"<t:Message><t:Subject>{}</t:Subject><t:Body BodyType="HTML">{}</t:Body><t:Importance>{importance}</t:Importance>{recips}</t:Message>"#,
+                r#"<t:Message><t:Subject>{}</t:Subject><t:Body BodyType="HTML">{}</t:Body><t:Importance>{importance}</t:Importance>{deferred}{recips}</t:Message>"#,
                 esc(&m.subject),
                 esc(&m.body_html)
             ),
         };
-        if files.is_empty() {
+        // ReplyToItem y ForwardItem no admiten propiedades extendidas: con envío programado se
+        // guarda el borrador, se le pone la hora y se envía
+        let deferred_reply = !deferred.is_empty() && matches!(m.mode.as_str(), "reply" | "reply_all" | "forward") && m.reference_id.is_some();
+        if files.is_empty() && !deferred_reply {
             let body = format!(
                 r#"<m:CreateItem MessageDisposition="SendAndSaveCopy"><m:SavedItemFolderId><t:DistinguishedFolderId Id="sentitems"/></m:SavedItemFolderId><m:Items>{item}</m:Items></m:CreateItem>"#
             );
@@ -1017,6 +1032,22 @@ impl EwsClient {
             if let Some(a) = rm.first().and_then(|n| find(*n, "AttachmentId")) {
                 draft_id = a.attribute("RootItemId").unwrap_or(&draft_id).to_string();
                 ck = a.attribute("RootItemChangeKey").unwrap_or(&ck).to_string();
+            }
+        }
+        if deferred_reply {
+            let prop = deferred.replace("<t:ExtendedProperty>", "").replace("</t:ExtendedProperty>", "");
+            let uri = r#"<t:ExtendedFieldURI PropertyTag="0x3FEF" PropertyType="SystemTime"/>"#;
+            let body = format!(
+                r#"<m:UpdateItem MessageDisposition="SaveOnly" ConflictResolution="AlwaysOverwrite"><m:ItemChanges><t:ItemChange><t:ItemId Id="{}" ChangeKey="{}"/><t:Updates><t:SetItemField>{uri}<t:Message><t:ExtendedProperty>{prop}</t:ExtendedProperty></t:Message></t:SetItemField></t:Updates></t:ItemChange></m:ItemChanges></m:UpdateItem>"#,
+                esc(&draft_id),
+                esc(&ck)
+            );
+            let resp = self.call(&body).await?;
+            let doc = roxmltree::Document::parse(&resp)?;
+            let rm = response_messages(&doc, true)?;
+            if let Some(n) = rm.first().and_then(|n| find(*n, "ItemId")) {
+                draft_id = n.attribute("Id").unwrap_or(&draft_id).to_string();
+                ck = n.attribute("ChangeKey").unwrap_or(&ck).to_string();
             }
         }
         let body = format!(

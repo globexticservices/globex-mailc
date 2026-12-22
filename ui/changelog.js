@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: '2.0.30', date: '22/12/2026',
+    items: [
+      ['Cuentas IMAP y POP3', 'Gmail, Outlook.com, Yahoo, iCloud o el correo de cualquier proveedor: Agregar cuenta → «IMAP / POP3». Con los proveedores conocidos los servidores se rellenan solos. IMAP sincroniza carpetas, leídos y marcas con el servidor; POP3 trae solo la Bandeja de entrada y guarda en el equipo lo leído y lo marcado. El correo se envía por SMTP. Estas cuentas no tienen calendario, contactos, tareas ni reglas en el servidor. Para Gmail, iCloud o Yahoo hace falta una contraseña de aplicación.'],
+      ['Programar el envío', 'Botón «Programar envío» al escribir un correo: elija «Mañana a las 8:00», «El lunes a las 8:00» o cualquier día y hora. En Exchange y Microsoft 365 el servidor guarda el mensaje en la Bandeja de salida y lo envía a su hora aunque Globex MailC esté cerrado. En IMAP y POP3 lo envía el programa, y se puede cancelar con el botón derecho en la cuenta → «Envíos programados».'],
+      ['Ordenar los buzones arrastrando', 'Arrastre el nombre de una cuenta o de un buzón compartido en el panel de carpetas para ponerlo más arriba o más abajo. El orden se recuerda.'],
+      ['Enlaces en el Mac', 'En macOS los enlaces del cuerpo de los correos no hacían nada al pulsarlos. Ahora se abren en el navegador, igual que en Windows. También en Linux.'],
+    ],
+  },
+  {
     version: '2.0.29', date: '18/12/2026',
     items: [
       ['Mover citas arrastrando', 'En el calendario, arrastre una cita a otra hora u otro día, o estírela por su borde de abajo para cambiar la duración. En la vista Mes se arrastra a otro día. Si es una reunión con invitados, pregunta antes de enviarles la nueva hora.'],

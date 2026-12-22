@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Globex MailC",
-  "version": "2.0.29",
+  "version": "2.0.30",
   "identifier": "es.globex.mailc",
   "build": {
     "frontendDist": "../ui"
@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Globex MailC",
         "url": "index.html",
         "width": 1400,
